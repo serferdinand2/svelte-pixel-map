@@ -215,8 +215,8 @@ describe('hovering', () => {
 		const onhover = vi.fn<(c: CountryModel | null) => void>();
 		const screen = await render(PixelMap, { props: { grid, data: { CC: 3 }, onhover } });
 		await hover(screen, 'CC');
-		await expect.poll(() => onhover.mock.calls.length).toBeGreaterThan(0);
-		expect(onhover.mock.calls[0][0]?.code).toBe('CC');
+		// The latest call, not the first: the pointer may have been resting on the map already.
+		await expect.poll(() => onhover.mock.lastCall?.[0]?.code).toBe('CC');
 		await leaveMap(screen);
 		await expect.poll(() => onhover.mock.lastCall?.[0]).toBeNull();
 	});
@@ -313,7 +313,9 @@ describe('keyboard', () => {
 		const t = tip(screen, 'AA');
 		await expect.poll(() => visibility(t)).toBe('visible');
 		expect(t.textContent).toContain('Aland');
-		expect(onhover.mock.calls[0][0]?.code).toBe('AA');
+		// Among the calls, not the first of them: a pointer left resting on the map by an earlier
+		// test reports the country under it too.
+		expect(onhover).toHaveBeenCalledWith(expect.objectContaining({ code: 'AA' }));
 	});
 });
 
