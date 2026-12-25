@@ -115,7 +115,14 @@ export const PROPS: Row[] = [
 		type: 'boolean',
 		default: '`false`',
 		description:
-			'Adds a zoom control. With `detail`, each level draws a finer grid: more cells, not larger ones. Without, the same cells are drawn larger: 1×, 2×, 4× and 8×. Zoomed in, the map scrolls inside its own box, without JavaScript too. With it, the map can be dragged, and Ctrl or ⌘ with the wheel (or a pinch on a trackpad) zooms at the pointer.'
+			'Adds a zoom control. With `detail`, each level draws a finer grid: more cells, not larger ones. Without, the same cells are drawn larger: 1×, 2×, 4× and 8×. Zoomed in, the map scrolls inside its own box, without JavaScript too. With it, the wheel (or a pinch on a trackpad) zooms on the spot under the pointer, and a mouse drags the map. A page that never runs Svelte gets both from `enhance`, in `svelte-pixel-map/enhance`.'
+	},
+	{
+		name: 'wheel',
+		type: "'zoom' | 'ctrl' | 'none'",
+		default: "`'zoom'`",
+		description:
+			'What the wheel does over a zoomable map. `zoom` changes level on the spot under the pointer, when the wheel starts over the map: a scroll of the page that passes over it goes on. `ctrl` zooms only with Ctrl or ⌘ held, and `none` leaves the wheel alone.'
 	},
 	{
 		name: 'detail',

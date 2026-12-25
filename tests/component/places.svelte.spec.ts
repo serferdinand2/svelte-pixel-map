@@ -219,6 +219,19 @@ describe('zoom', () => {
 		});
 	});
 
+	test('a float beside the map leaves the frame as wide zoomed in as out', async () => {
+		const screen = await render(PixelMap, { props: { grid, detail: [finer], zoomable: true } });
+		const float = document.createElement('div');
+		float.style.cssText = 'float: left; width: 60px; height: 120px';
+		screen.container.prepend(float);
+		const frame = frameOf(screen);
+		const before = frame.getBoundingClientRect().width;
+		await userEvent.click(screen.container.querySelector('.spm-zl-1')!);
+		await expect.poll(() => viewBox(screen)).toBe('0 0 16 8');
+		expect(frame.getBoundingClientRect().width).toBeCloseTo(before, 0);
+		expect(mapOf(screen).offsetWidth).toBeCloseTo(before * 2, 0);
+	});
+
 	test('keeps the middle in the middle when the level changes', async () => {
 		const screen = await render(PixelMap, {
 			props: { grid, detail: [finer, finest], zoomable: true }

@@ -215,8 +215,8 @@
 				<code>borders</code> draws a line wherever two countries meet. <code>zoomable</code> adds
 				the control in the corner, and <code>detail</code> gives it finer grids to draw: Europe starts
 				at 1° a cell, 2× draws it at half a degree and 4× at a quarter. A cell keeps its size on screen,
-				so zooming in gives more cells, and each place a smaller one. Zoomed in, the map scrolls inside
-				its own box, and with a mouse it can be dragged.
+				so zooming in gives more cells, and each place a smaller one. The wheel zooms too, on the spot
+				under the pointer, and a mouse drags the zoomed map.
 			</p>
 			{#snippet demo()}
 				<Places />

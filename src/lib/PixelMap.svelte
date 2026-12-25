@@ -15,6 +15,7 @@
 		Series,
 		SeriesModel
 	} from './types.js';
+	import type { WheelMode } from './gestures.js';
 
 	export interface PixelMapProps extends Omit<
 		HTMLAttributes<HTMLDivElement>,
@@ -59,10 +60,17 @@
 		/**
 		 * Adds a zoom control. With `detail`, each level draws a finer grid: zooming in gives more
 		 * cells, and places more exactly. Without, the same cells are drawn larger (1×, 2×, 4×, 8×).
-		 * Zoomed in, the map scrolls inside its own box; with JavaScript it can be dragged, and Ctrl
-		 * or ⌘ with the wheel zooms at the pointer.
+		 * Zoomed in, the map scrolls inside its own box. Once the page runs, the wheel zooms at the
+		 * pointer (see `wheel`) and a mouse drags the map. A page that never runs Svelte gets both
+		 * from `enhance`, in `svelte-pixel-map/enhance`.
 		 */
 		zoomable?: boolean;
+		/**
+		 * What the wheel does over a zoomable map: `zoom` changes level at the pointer, `ctrl` only
+		 * with Ctrl or ⌘ held, so that the wheel always scrolls the page, and `none` leaves it alone.
+		 * A pinch on a trackpad zooms in both of the first two. Defaults to `zoom`.
+		 */
+		wheel?: WheelMode;
 		/**
 		 * Finer grids to zoom into, with `zoomable`. Each is a zoom level, drawn so that a cell keeps
 		 * its size on screen: `[worldFine, worldFiner]` under the default grid gives 1×, 2× and 4×.
@@ -131,6 +139,7 @@
 	import { onMount } from 'svelte';
 	import { CELL_DASH, HATCH_WIDTH, PALETTE } from './core/constants.js';
 	import { createMapModel, sizeOf } from './core/model.js';
+	import { gestures, type Hold } from './gestures.js';
 	import world from './grids/world.js';
 	import PixelMapLegend from './PixelMapLegend.svelte';
 
@@ -156,6 +165,7 @@
 		detail,
 		staticDetail = false,
 		zoom = $bindable(1),
+		wheel = 'zoom',
 		interactive = 'all',
 		selectable = false,
 		selected = $bindable(null),
@@ -342,8 +352,8 @@
 	/**
 	 * The zoom itself is CSS: the checked radio widens the map inside its frame, which then
 	 * scrolls, and picks which grid shows. What follows makes it pleasant once the page runs: the
-	 * same spot stays in view when the level changes, the map can be dragged, and Ctrl or ⌘ with
-	 * the wheel zooms.
+	 * same spot stays in view when the level changes, the wheel zooms at the pointer and the map
+	 * can be dragged.
 	 */
 
 	/**
@@ -351,7 +361,7 @@
 	 * map, and `ox`, `oy` where in the frame it sits. The middle of what shows, unless the wheel
 	 * names the spot under the pointer.
 	 */
-	let hold = { fx: 0.5, fy: 0.5, ox: 0.5, oy: 0.5 };
+	let hold: Hold = { fx: 0.5, fy: 0.5, ox: 0.5, oy: 0.5 };
 
 	/** Reads what the frame shows. */
 	function see() {
@@ -384,75 +394,38 @@
 		see();
 	});
 
-	let turned = 0;
-	function wheel(event: WheelEvent) {
-		// A plain wheel scrolls the page or the frame; a pinch on a trackpad arrives with Ctrl.
-		const map = mapOf();
-		if (!(event.ctrlKey || event.metaKey) || !frame || !map) return;
-		event.preventDefault();
-		turned += event.deltaY;
-		if (Math.abs(turned) < 40) return;
-		const next = levels[at + (turned < 0 ? 1 : -1)];
-		turned = 0;
-		if (!next) return;
-		const box = map.getBoundingClientRect();
-		const port = frame.getBoundingClientRect();
-		hold = {
-			fx: (event.clientX - box.left) / box.width,
-			fy: (event.clientY - box.top) / box.height,
-			ox: (event.clientX - port.left) / port.width,
-			oy: (event.clientY - port.top) / port.height
-		};
-		zoom = next.zoom;
-	}
+	/** True while a mouse drags the map: the tooltip waits. */
+	let dragging = false;
+	/** True from a drag's first move until the next press: the click that ends it picks nothing. */
+	let dragged = false;
 
 	$effect(() => {
 		if (!zoomable || !frame) return;
 		const element = frame;
-		// Not passive: the handler stops the browser's own zoom.
-		element.addEventListener('wheel', wheel, { passive: false });
+		// The wheel and the drag: the same code a page that never runs Svelte gets from `enhance`.
+		const off = gestures(element, {
+			map: mapOf,
+			level: () => at,
+			count: () => levels.length,
+			go: (level, spot) => {
+				hold = spot;
+				zoom = levels[level].zoom;
+			},
+			wheel: () => wheel,
+			drag: (on) => {
+				dragging = on;
+				if (!on) return;
+				dragged = true;
+				pointer = null;
+			}
+		});
 		const resized = new ResizeObserver(see);
 		resized.observe(element);
 		return () => {
-			element.removeEventListener('wheel', wheel);
+			off();
 			resized.disconnect();
 		};
 	});
-
-	/** A mouse drags the zoomed map; a finger scrolls it already. */
-	let grip: { x: number; y: number; left: number; top: number } | null = null;
-	let dragging = $state(false);
-	/** True from a drag's first move until the next press: the click that ends it picks nothing. */
-	let dragged = false;
-
-	function press(event: PointerEvent) {
-		dragged = false;
-		if (at === 0 || event.pointerType !== 'mouse' || event.button !== 0 || !frame) return;
-		grip = { x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop };
-	}
-
-	function drag(event: PointerEvent) {
-		if (!grip || !frame) return;
-		const dx = event.clientX - grip.x;
-		const dy = event.clientY - grip.y;
-		if (!dragging) {
-			if (Math.hypot(dx, dy) < 4) return;
-			dragging = true;
-			dragged = true;
-			pointer = null;
-			frame.setPointerCapture(event.pointerId);
-		}
-		frame.scrollLeft = grip.left - dx;
-		frame.scrollTop = grip.top - dy;
-	}
-
-	function release(event: PointerEvent) {
-		if (dragging && frame?.hasPointerCapture(event.pointerId)) {
-			frame.releasePointerCapture(event.pointerId);
-		}
-		grip = null;
-		dragging = false;
-	}
 
 	/** Brings a country's anchor into view when the keyboard lands on it. */
 	function reveal(spot: { x: number; y: number }) {
@@ -745,14 +718,12 @@
 	{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="spm-frame {dragging ? 'spm-dragging' : ''}"
+		class="spm-frame"
 		bind:this={frame}
 		style:aspect-ratio={zoomable ? `${base.cols} / ${base.rows}` : null}
+		data-spm-wheel={zoomable && wheel !== 'zoom' ? wheel : null}
 		onscroll={see}
-		onpointerdown={press}
-		onpointermove={drag}
-		onpointerup={release}
-		onpointercancel={release}
+		onpointerdown={() => (dragged = false)}
 	>
 		{#each views as view (view.index)}
 			{@render sheet(view, view.model)}
@@ -1030,6 +1001,14 @@
 		outline-offset: 1px;
 	}
 
+	/*
+	 * Zoomed in, the frame scrolls, and a box that scrolls makes room for a float beside it. So it
+	 * is a box of that kind from the first level, and as wide at every level.
+	 */
+	.spm-zoomable > .spm-frame {
+		display: flow-root;
+	}
+
 	/* Zoomed in, the frame keeps the map's size at the first level and scrolls the map inside it. */
 	:is(.spm-zi-1, .spm-zi-2, .spm-zi-3, .spm-zi-4, .spm-zi-5):checked ~ .spm-frame {
 		overflow: auto;
@@ -1078,7 +1057,8 @@
 		display: none;
 	}
 
-	.spm-frame.spm-dragging {
+	/* Set by the drag itself, on this page or on one that never runs Svelte. */
+	.spm-frame:global(.spm-dragging) {
 		cursor: grabbing;
 	}
 

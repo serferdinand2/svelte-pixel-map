@@ -7,3 +7,6 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# What the server writes, kept as it is: tests/unit/enhance.spec.ts checks it
+/tests/fixtures/*.html

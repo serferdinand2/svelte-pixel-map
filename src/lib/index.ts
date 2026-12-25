@@ -5,4 +5,5 @@ export { renderSvg } from './core/render-svg.js';
 export { countryAt } from './core/grid.js';
 export { PALETTE } from './core/constants.js';
 export { default as world } from './grids/world.js';
+export type { WheelMode } from './gestures.js';
 export type * from './types.js';

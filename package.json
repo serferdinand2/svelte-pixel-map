@@ -50,6 +50,10 @@
 			"types": "./dist/core/index.d.ts",
 			"default": "./dist/core/index.js"
 		},
+		"./enhance": {
+			"types": "./dist/enhance.d.ts",
+			"default": "./dist/enhance.js"
+		},
 		"./grids/*": {
 			"types": "./dist/grids/*.d.ts",
 			"default": "./dist/grids/*.js"

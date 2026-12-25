@@ -149,9 +149,28 @@ A value per country colours all of Russia for one account in Moscow. Give `point
 
 **Zoom.** `zoomable` adds a zoom control. Give it finer grids with `detail` and each level draws the next one. The map grows by as much as its cells shrink, so a cell keeps its size on screen: zooming in gives more cells, and puts each point in a smaller one. Above, Europe starts at 1° a cell; 2× draws it at 0.5° and 4× at 0.25°. Without `detail` there is nothing finer to draw, and the levels draw the same cells larger: 1×, 2×, 4× and 8×.
 
-Zoomed in, the map scrolls inside a frame that keeps its size. Once the page runs, the same spot stays in view when the level changes, the map can be dragged with a mouse, and Ctrl or ⌘ with the wheel, or a pinch on a trackpad, zooms at the pointer. `bind:zoom` reads or sets the level.
+Zoomed in, the map scrolls inside a frame that keeps its size. Once the page runs, the wheel, or a pinch on a trackpad, zooms on the spot under the pointer, a mouse drags the map, and the same spot stays in view when the level changes. `bind:zoom` reads or sets the level.
+
+The wheel only zooms when it starts over the map: a scroll of the page that passes over it goes on, and so does one that would zoom further out than the first level. To leave the wheel to the page altogether, `wheel="ctrl"` zooms only with Ctrl or ⌘ held, and `wheel="none"` not at all.
 
 The control is CSS, so it works before the page runs and on a page that never does. There the levels draw the first grid larger, unless you add `staticDetail`: then every level's grid is written into the HTML, and the checked level's shows. That costs HTML, as [Works without JavaScript](#works-without-javascript) says.
+
+**On a page that never runs Svelte**, such as one a server renders and sends as it is, the buttons zoom but the wheel and the drag need a script. `svelte-pixel-map/enhance` has it, as a function and as the text of a script:
+
+```svelte
+<script>
+	import { PixelMap } from 'svelte-pixel-map';
+	import { enhanceScript } from 'svelte-pixel-map/enhance';
+	import worldFine from 'svelte-pixel-map/grids/world-fine';
+</script>
+
+<PixelMap {data} zoomable detail={[worldFine]} staticDetail />
+
+<!-- once, anywhere in the page, after or before the maps -->
+{@html `<script>${enhanceScript}</${'script'}>`}
+```
+
+A page with a bundle of its own calls `enhance()` instead, once the maps are in it; `enhance(root)` wires only the maps inside `root`, and both return what undoes it. A page that hydrates needs neither: the component does the same itself.
 
 ## Props
 
@@ -175,6 +194,7 @@ The control is CSS, so it works before the page runs and on a page that never do
 | `zoomable`       | `boolean`                                              | `false`                              | Adds a zoom control. With `detail`, each level draws a finer grid; without, the same cells larger (1×, 2×, 4×, 8×). Zoomed in, the map scrolls inside its own box.                                                                                                                    |
 | `detail`         | `PixelGrid[]`                                          |                                      | Finer grids to zoom into, with `zoomable`. Each is a level, drawn so that a cell keeps its size on screen.                                                                                                                                                                            |
 | `staticDetail`   | `boolean`                                              | `false`                              | Writes every level of `detail` into the HTML, so that zooming changes grid on a page that never runs JavaScript.                                                                                                                                                                      |
+| `wheel`          | `'zoom' \| 'ctrl' \| 'none'`                           | `'zoom'`                             | What the wheel does over a zoomable map: zooms on the spot under the pointer, zooms only with Ctrl or ⌘ held, or nothing.                                                                                                                                                             |
 | `zoom`           | `number`                                               | `1`                                  | The zoom: that of a level, or the nearest to it. Bindable.                                                                                                                                                                                                                            |
 | `interactive`    | `'all' \| 'data' \| 'none'`                            | `'all'`                              | Which countries answer to the pointer and the keyboard: every one, only those with a value, or none, which makes the map a still picture.                                                                                                                                             |
 | `selectable`     | `boolean`                                              | `false`                              | Lets a click, Enter or Space pick a country that has a value.                                                                                                                                                                                                                         |
@@ -388,9 +408,11 @@ When JavaScript runs, the component adds:
 - one tab stop for the whole map, with the arrow keys, Home and End to move between the countries that have a value;
 - picking a country with a click, Enter or Space, when `selectable` is set;
 - the `onhover` and `onselect` callbacks;
-- with `zoomable`: drawing the finer grid of each level, dragging the zoomed map, zooming with Ctrl or ⌘ and the wheel, and keeping the same spot in view from one level to the next.
+- with `zoomable`: drawing the finer grid of each level, zooming with the wheel on the spot under the pointer, dragging the zoomed map, and keeping the same spot in view from one level to the next.
 
 Without JavaScript the zoom control still works, since it is a row of radio buttons that CSS reads. The levels then draw the first grid larger; with `staticDetail` every level's grid is in the HTML, and they draw finer grids as they do when the page runs. A tooltip can't follow the pointer there, so on a zoomed map it is pinned to the corner of what shows.
+
+A page that runs scripts but not Svelte gets the wheel and the drag from [`svelte-pixel-map/enhance`](#places-borders-and-zoom), about 3 KB gzipped.
 
 That hover is why every country is drawn in a layer of its own, with its tooltip beside it. On the default grid a server-rendered map is about 150 KB of HTML, 10 KB gzipped. With `interactive="data"` only the countries that have a value get a layer (about 21 KB, 4 KB gzipped, for eight countries), and `interactive="none"` is a still picture of about 15 KB.
 

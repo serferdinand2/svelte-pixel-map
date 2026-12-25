@@ -17,7 +17,8 @@ First release.
 - `bounds`, to draw only part of the world: Europe is `[-12, 34, 46, 72]`.
 - `points`, values at places: each point lights up only the cell it falls in, with a tooltip of its own. `precision="country"` draws the same points as whole countries.
 - `borders`, a line wherever two countries meet.
-- `zoomable`, a zoom control. With `detail`, each level draws a finer grid, so zooming in gives more cells and places points more exactly; without, the same cells are drawn larger. It works without JavaScript, and `staticDetail` writes every level's grid into the HTML for a page that never runs any. With JavaScript the map can be dragged and Ctrl or ⌘ with the wheel zooms at the pointer. `bind:zoom` reads or sets the level.
+- `zoomable`, a zoom control. With `detail`, each level draws a finer grid, so zooming in gives more cells and places points more exactly; without, the same cells are drawn larger. It works without JavaScript, and `staticDetail` writes every level's grid into the HTML for a page that never runs any. With JavaScript the wheel zooms on the spot under the pointer and a mouse drags the zoomed map; `wheel` leaves the wheel to the page (`ctrl`, `none`). `bind:zoom` reads or sets the level.
+- `svelte-pixel-map/enhance`: the wheel and the drag for a zoomable map on a page that never runs Svelte, as a function (`enhance`) and as the text of a script (`enhanceScript`).
 - Five grids: the world at 2° a cell (the default), and `svelte-pixel-map/grids/world-coarse` (3°), `world-fine` (1°), `world-finer` (0.5°) and `world-finest` (0.25°).
 - `PixelMapLegend`, `createMapModel`, `renderSvg` (the map as a self-contained SVG string), `countryAt` and `PALETTE`.
 - `svelte-pixel-map/core`: everything but the two components, as plain JavaScript, for a Node script or a server that isn't Svelte.
