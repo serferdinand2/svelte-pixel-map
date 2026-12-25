@@ -203,6 +203,26 @@ export const SPECS: GridSpec[] = [
 		north: 84,
 		sub: 8,
 		note: '1° cells: detailed, for a map drawn large.'
+	},
+	{
+		name: 'world-finer',
+		step: 0.5,
+		cols: 720,
+		rows: 280,
+		west: -170,
+		north: 84,
+		sub: 6,
+		note: '0.5° cells: for a region drawn large with `bounds`, or to zoom into.'
+	},
+	{
+		name: 'world-finest',
+		step: 0.25,
+		cols: 1440,
+		rows: 560,
+		west: -170,
+		north: 84,
+		sub: 4,
+		note: '0.25° cells: the most detail there is, for the deepest zoom level.'
 	}
 ];
 

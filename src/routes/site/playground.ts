@@ -2,10 +2,28 @@
  * The playground's settings, and the code a visitor would write to get the same map. The map on
  * the page and the code beside it are both made from one `Settings`, so they can't disagree.
  */
-import type { CellShape, CountryValues, PixelGrid, ScaleType, Series } from '#lib';
-import { active, churned, trial } from '../sample-data';
+import type {
+	CellShape,
+	CountryValues,
+	MapPoint,
+	PixelGrid,
+	Precision,
+	ScaleType,
+	Series
+} from '#lib';
+import { active, churned, cities, trial } from '../sample-data';
 
-export type GridName = 'coarse' | 'default' | 'fine';
+export type GridName = 'coarse' | 'default' | 'fine' | 'finer' | 'finest';
+
+/** The grids from the coarsest to the finest: zooming in goes down this list. */
+export const GRID_ORDER: GridName[] = ['coarse', 'default', 'fine', 'finer', 'finest'];
+
+/** The grids finer than this one, which the zoom draws level by level. */
+export function finerThan(name: GridName): GridName[] {
+	return GRID_ORDER.slice(GRID_ORDER.indexOf(name) + 1);
+}
+/** What the map is given: a value per country, or values at places. */
+export type Source = 'countries' | 'places';
 export type Interactive = 'all' | 'data' | 'none';
 export type RegionName = 'world' | 'europe' | 'africa' | 'southAmerica';
 type Bounds = [west: number, south: number, east: number, north: number];
@@ -32,12 +50,20 @@ export interface Settings {
 	interactive: Interactive;
 	legend: boolean;
 	selectable: boolean;
+	source: Source;
+	precision: Precision;
+	borders: boolean;
+	zoomable: boolean;
 }
 
-export const SERIES: { name: string; label: string; data: CountryValues }[] = [
-	{ name: 'active', label: 'Active', data: active },
-	{ name: 'trial', label: 'Trial', data: trial },
-	{ name: 'churned', label: 'Churned', data: churned }
+/** One series' points: every sample city with that series' number there. */
+const pointsOf = (field: 'active' | 'trial' | 'churned'): MapPoint[] =>
+	cities.map((city) => ({ lon: city.lon, lat: city.lat, value: city[field], label: city.label }));
+
+export const SERIES: { name: string; label: string; data: CountryValues; points: MapPoint[] }[] = [
+	{ name: 'active', label: 'Active', data: active, points: pointsOf('active') },
+	{ name: 'trial', label: 'Trial', data: trial, points: pointsOf('trial') },
+	{ name: 'churned', label: 'Churned', data: churned, points: pointsOf('churned') }
 ];
 
 /** What the component does when a prop is left out. */
@@ -46,14 +72,17 @@ const DEFAULTS = {
 	steps: 5,
 	gap: 0.14,
 	shape: 'square',
-	interactive: 'all'
+	interactive: 'all',
+	precision: 'cell'
 } as const;
 
 /** How each grid is imported, by the name a visitor would give it. */
 export const GRID_IMPORTS: Record<GridName, { name: string; from: string } | null> = {
 	coarse: { name: 'worldCoarse', from: 'svelte-pixel-map/grids/world-coarse' },
 	default: null,
-	fine: { name: 'worldFine', from: 'svelte-pixel-map/grids/world-fine' }
+	fine: { name: 'worldFine', from: 'svelte-pixel-map/grids/world-fine' },
+	finer: { name: 'worldFiner', from: 'svelte-pixel-map/grids/world-finer' },
+	finest: { name: 'worldFinest', from: 'svelte-pixel-map/grids/world-finest' }
 };
 
 /** A number as written in code: two decimals at most, so a slider's 0.30000000000000004 is 0.3. */
@@ -64,6 +93,10 @@ export function round(value: number): number {
 /** The props of `PixelMap` the playground sets, apart from the grid. */
 export interface MapProps {
 	data?: CountryValues;
+	points?: MapPoint[];
+	precision?: Precision;
+	borders?: boolean;
+	zoomable?: boolean;
 	label?: string;
 	color?: string;
 	series?: Series[];
@@ -77,12 +110,16 @@ export interface MapProps {
 	selectable: boolean;
 }
 
-/** The 2° grid comes with the component; the other two are fetched the first time they're picked. */
-export async function loadGrid(name: 'coarse' | 'fine'): Promise<PixelGrid> {
+/** The 2° grid comes with the component; the others are fetched the first time they're picked. */
+export async function loadGrid(name: Exclude<GridName, 'default'>): Promise<PixelGrid> {
 	const module =
 		name === 'coarse'
 			? await import('#lib/grids/world-coarse.js')
-			: await import('#lib/grids/world-fine.js');
+			: name === 'fine'
+				? await import('#lib/grids/world-fine.js')
+				: name === 'finer'
+					? await import('#lib/grids/world-finer.js')
+					: await import('#lib/grids/world-finest.js');
 	return module.default;
 }
 
@@ -99,14 +136,19 @@ export function mapProps(settings: Settings): MapProps {
 	};
 	const { bounds } = REGIONS[settings.region];
 	if (bounds) props.bounds = bounds;
+	const places = settings.source === 'places';
+	if (places && settings.precision !== DEFAULTS.precision) props.precision = settings.precision;
+	if (settings.borders) props.borders = true;
+	if (settings.zoomable) props.zoomable = true;
 	if (shown.length === 1) {
-		props.data = shown[0].data;
+		if (places) props.points = shown[0].points;
+		else props.data = shown[0].data;
 		props.label = shown[0].label;
 		if (settings.colours[0]) props.color = settings.colours[0];
 	} else {
 		props.series = shown.map((s, i) => ({
 			label: s.label,
-			data: s.data,
+			...(places ? { points: s.points } : { data: s.data }),
 			...(settings.colours[i] ? { color: settings.colours[i] } : {})
 		}));
 	}
@@ -121,6 +163,17 @@ function sample(data: CountryValues, count = 5): string {
 	return `{ ${pairs.join(', ')} }`;
 }
 
+/** The first few points of a series, as an array literal. */
+function samplePoints(points: MapPoint[], count = 3): string {
+	const rows = points
+		.slice(0, count)
+		.map(
+			(p) =>
+				`\t\t{ lon: ${p.lon}, lat: ${p.lat}, value: ${String(p.value)}, label: '${String(p.label)}' }`
+		);
+	return `[\n${rows.join(',\n')}\n\t]`;
+}
+
 /** The Svelte component a visitor would write for these settings. */
 export function playgroundCode(settings: Settings): string {
 	const shown = SERIES.slice(0, settings.count);
@@ -128,21 +181,39 @@ export function playgroundCode(settings: Settings): string {
 
 	const script = [`\timport { PixelMap } from 'svelte-pixel-map';`];
 	if (grid) script.push(`\timport ${grid.name} from '${grid.from}';`);
-	script.push('', '\t// A value per country, keyed by ISO 3166-1 alpha-2 code.');
-	for (const s of shown) script.push(`\tconst ${s.name} = ${sample(s.data)};`);
+	// Zooming in draws the finer grids, one a level.
+	const detail = settings.zoomable
+		? finerThan(settings.grid).flatMap((name) => GRID_IMPORTS[name] ?? [])
+		: [];
+	for (const finer of detail) script.push(`\timport ${finer.name} from '${finer.from}';`);
+	const places = settings.source === 'places';
+	if (places) {
+		script.push('', '\t// A value per place: each lights up the cell it falls in.');
+		for (const s of shown) script.push(`\tconst ${s.name} = ${samplePoints(s.points)};`);
+	} else {
+		script.push('', '\t// A value per country, keyed by ISO 3166-1 alpha-2 code.');
+		for (const s of shown) script.push(`\tconst ${s.name} = ${sample(s.data)};`);
+	}
 	if (settings.selectable) script.push('', '\tlet selected = $state<string | null>(null);');
 
 	const attrs: string[] = [];
+	const field = places ? 'points' : 'data';
 	if (shown.length === 1) {
-		attrs.push(`data={${shown[0].name}}`, `label="${shown[0].label}"`);
+		attrs.push(`${field}={${shown[0].name}}`, `label="${shown[0].label}"`);
 		if (settings.colours[0]) attrs.push(`color="${settings.colours[0]}"`);
 	} else {
 		const rows = shown.map((s, i) => {
 			const colour = settings.colours[i] ? `, color: '${settings.colours[i]}'` : '';
-			return `\t\t{ label: '${s.label}', data: ${s.name}${colour} }`;
+			return `\t\t{ label: '${s.label}', ${field}: ${s.name}${colour} }`;
 		});
 		attrs.push(`series={[\n${rows.join(',\n')}\n\t]}`);
 	}
+	if (places && settings.precision !== DEFAULTS.precision) {
+		attrs.push(`precision="${settings.precision}"`);
+	}
+	if (settings.borders) attrs.push('borders');
+	if (settings.zoomable) attrs.push('zoomable');
+	if (detail.length) attrs.push(`detail={[${detail.map((finer) => finer.name).join(', ')}]}`);
 	if (settings.scale !== DEFAULTS.scale) attrs.push(`scale="${settings.scale}"`);
 	if (settings.steps !== DEFAULTS.steps) attrs.push(`steps={${settings.steps}}`);
 	if (round(settings.gap) !== DEFAULTS.gap) attrs.push(`gap={${round(settings.gap)}}`);

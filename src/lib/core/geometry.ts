@@ -114,6 +114,45 @@ export function clipRuns(
 	return clipped;
 }
 
+/**
+ * The lines between cells of different countries, as one path in cell units. `owner` holds a
+ * number per cell, row by row: 0 for sea, anything else names the cell's country. A line runs
+ * along the edge two cells share when both are land and their numbers differ; lines that
+ * continue each other are one segment. The coast gets no line.
+ */
+export function bordersPath(owner: ArrayLike<number>, cols: number, rows: number): string {
+	let d = '';
+	// Upright lines: the edge between column c - 1 and column c.
+	for (let c = 1; c < cols; c++) {
+		let from = -1;
+		for (let r = 0; r <= rows; r++) {
+			const a = r < rows ? owner[r * cols + c - 1] : 0;
+			const b = r < rows ? owner[r * cols + c] : 0;
+			const border = a !== 0 && b !== 0 && a !== b;
+			if (border && from < 0) from = r;
+			if (!border && from >= 0) {
+				d += `M${c} ${from}v${r - from}`;
+				from = -1;
+			}
+		}
+	}
+	// Level lines: the edge between row r - 1 and row r.
+	for (let r = 1; r < rows; r++) {
+		let from = -1;
+		for (let c = 0; c <= cols; c++) {
+			const a = c < cols ? owner[(r - 1) * cols + c] : 0;
+			const b = c < cols ? owner[r * cols + c] : 0;
+			const border = a !== 0 && b !== 0 && a !== b;
+			if (border && from < 0) from = c;
+			if (!border && from >= 0) {
+				d += `M${from} ${r}h${c - from}`;
+				from = -1;
+			}
+		}
+	}
+	return d;
+}
+
 /** The cell of the runs nearest `[col, row]`, the first in the runs' order on a tie. */
 export function nearestCell(
 	runs: readonly number[],

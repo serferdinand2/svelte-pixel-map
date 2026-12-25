@@ -5,13 +5,17 @@ import { buildGrid, gridModule, loadSources, SPECS } from '../../scripts/build-g
 import { cellCount, countryAt } from '../../src/lib/core/grid.js';
 import coarse from '../../src/lib/grids/world-coarse.js';
 import fine from '../../src/lib/grids/world-fine.js';
+import finer from '../../src/lib/grids/world-finer.js';
+import finest from '../../src/lib/grids/world-finest.js';
 import world from '../../src/lib/grids/world.js';
 import type { PixelGrid } from '../../src/lib/types.js';
 
 const GRIDS: [name: string, grid: PixelGrid, step: number, cols: number, rows: number][] = [
 	['world-coarse', coarse, 3, 120, 47],
 	['world', world, 2, 180, 70],
-	['world-fine', fine, 1, 360, 140]
+	['world-fine', fine, 1, 360, 140],
+	['world-finer', finer, 0.5, 720, 280],
+	['world-finest', finest, 0.25, 1440, 560]
 ];
 
 /** Every code a country may have: ISO 3166-1 alpha-2, plus XK, all in world-countries. */
@@ -328,6 +332,31 @@ describe('the smallest countries', () => {
 			for (const code of Object.keys(grid.countries)) {
 				if (grid.countries[code].forced) expect(astray(grid, code), code).toBeLessThan(2);
 			}
+		}
+	});
+
+	it('stay within two degrees on the two finest grids', () => {
+		for (const grid of [finer, finest]) {
+			const forced = Object.keys(grid.countries).filter((code) => grid.countries[code].forced);
+			expect(forced.length).toBeGreaterThan(10);
+			for (const code of forced) expect(astray(grid, code) * grid.step, code).toBeLessThan(2);
+		}
+	});
+
+	it('gives every Balkan capital to its own country on the two finest grids', () => {
+		const capitals: [code: string, lon: number, lat: number][] = [
+			['RS', 20.46, 44.82],
+			['XK', 21.17, 42.66],
+			['SI', 14.51, 46.06],
+			['HR', 15.98, 45.81],
+			['BA', 18.41, 43.86],
+			['ME', 19.26, 42.44],
+			['MK', 21.43, 42.0],
+			['AL', 19.82, 41.33]
+		];
+		for (const grid of [finer, finest]) {
+			for (const [code, lon, lat] of capitals) expect(countryAt(grid, lon, lat), code).toBe(code);
+			for (const [code] of capitals) expect(grid.countries[code].forced, code).toBeUndefined();
 		}
 	});
 

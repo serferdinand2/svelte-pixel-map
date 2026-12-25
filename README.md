@@ -16,8 +16,10 @@ A world map for Svelte 5, drawn as a grid of square pixels: countries tinted by 
 - Each country's pixels take a shade of your colour, set by its value: `linear`, `sqrt`, `log`, `quantile` or a scale of your own, in steps or as a continuous ramp.
 - Two or three measures at once: the strongest tints a country, the others are drawn over it as hatching and cross-hatching.
 - Hovering or focusing a country outlines it and shows a tooltip, with CSS alone. With JavaScript the tooltip follows the pointer, the arrow keys move between countries, and countries can be picked.
-- `bounds` zooms in on a region.
-- Square pixels or round dots, three grid resolutions, a legend, and theming with CSS custom properties, light and dark included.
+- Values at places: give `points` and only the cells they fall in light up, so one town doesn't colour a whole country.
+- `borders` draws the lines between countries and `bounds` draws one region.
+- `zoomable` zooms into finer grids: each level draws more cells, not larger ones, so a place gets more exact as you go in. It works without JavaScript too.
+- Square pixels or round dots, five grid resolutions from 3° down to a quarter of a degree, a legend, and theming with CSS custom properties, light and dark included.
 - `renderSvg` writes the same map as a static SVG file.
 - No map SDK, no tiles and no runtime dependencies: the grids are worked out in advance from Natural Earth and ship in the package.
 
@@ -29,7 +31,7 @@ The pictures in this README were drawn by the library itself, with `renderSvg` (
 npm install svelte-pixel-map
 ```
 
-It needs Svelte 5.
+It needs Svelte 5.20 or later.
 
 ## Quick start
 
@@ -90,6 +92,67 @@ How to read it:
 
 Series without a `color` take the palette's colours in order: up to eight, of which the first three stay apart for colour-blind readers in any pairing.
 
+## Places, borders and zoom
+
+A value per country colours all of Russia for one account in Moscow. Give `points` in place of `data` and each point lights up only the cell it falls in:
+
+```svelte
+<script lang="ts">
+	import { PixelMap, type MapPoint } from 'svelte-pixel-map';
+	import worldFine from 'svelte-pixel-map/grids/world-fine';
+	import worldFiner from 'svelte-pixel-map/grids/world-finer';
+	import worldFinest from 'svelte-pixel-map/grids/world-finest';
+
+	// A value at a place: each point lights up the one cell it falls in.
+	const users: MapPoint[] = [
+		{ lon: -0.13, lat: 51.51, value: 540, label: 'London' },
+		{ lon: 2.35, lat: 48.86, value: 410, label: 'Paris' },
+		{ lon: 13.4, lat: 52.52, value: 380, label: 'Berlin' },
+		{ lon: 20.46, lat: 44.82, value: 390, label: 'Belgrade' },
+		{ lon: 19.83, lat: 45.27, value: 150, label: 'Novi Sad' },
+		{ lon: 21.01, lat: 52.23, value: 270, label: 'Warsaw' },
+		{ lon: 12.5, lat: 41.9, value: 170, label: 'Rome' },
+		{ lon: -3.7, lat: 40.42, value: 210, label: 'Madrid' },
+		{ lon: 18.07, lat: 59.33, value: 180, label: 'Stockholm' },
+		{ lon: 28.98, lat: 41.01, value: 150, label: 'Istanbul' }
+	];
+</script>
+
+<!-- Each zoom level draws the next finer grid: more cells, and each place more exactly. -->
+<PixelMap
+	grid={worldFine}
+	detail={[worldFiner, worldFinest]}
+	bounds={[-12, 34, 46, 72]}
+	points={users}
+	label="Active users"
+	scale="sqrt"
+	borders
+	zoomable
+	legend
+/>
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/serferdinand2/svelte-pixel-map/main/images/places-dark.svg">
+  <img alt="Europe drawn in small squares with thin lines along the borders. Only single squares are blue, one at each city, the rest is grey." src="https://raw.githubusercontent.com/serferdinand2/svelte-pixel-map/main/images/places-light.svg" width="720">
+</picture>
+
+**Places.** A point is `{ lon, lat, value?, label? }`; without a `value` it counts as 1.
+
+- Points that fall in one cell are added together, and the strongest colour goes to the largest cell on the map. The finer the grid, the more precise the place.
+- Each such cell has a tooltip of its own, named by its points' labels. Its country keeps its land colour, and its tooltip and accessible name give the country's total.
+- A point whose own cell is sea, such as a town on the coast, goes to the land cell beside it.
+- `precision="country"` draws the same points the other way: added up by country, the whole country tinted. That makes "precise or not" one prop to toggle.
+- A series takes `points` or `data`; several series can mix the two, and where two series of points meet in a cell, the cell is hatched.
+
+**Borders.** `borders` draws a line wherever two countries meet, after `remap` and inside `bounds`. The coast gets none. Colour and width are `--spm-border` and `--spm-border-width`.
+
+**Zoom.** `zoomable` adds a zoom control. Give it finer grids with `detail` and each level draws the next one. The map grows by as much as its cells shrink, so a cell keeps its size on screen: zooming in gives more cells, and puts each point in a smaller one. Above, Europe starts at 1° a cell; 2× draws it at 0.5° and 4× at 0.25°. Without `detail` there is nothing finer to draw, and the levels draw the same cells larger: 1×, 2×, 4× and 8×.
+
+Zoomed in, the map scrolls inside a frame that keeps its size. Once the page runs, the same spot stays in view when the level changes, the map can be dragged with a mouse, and Ctrl or ⌘ with the wheel, or a pinch on a trackpad, zooms at the pointer. `bind:zoom` reads or sets the level.
+
+The control is CSS, so it works before the page runs and on a page that never does. There the levels draw the first grid larger, unless you add `staticDetail`: then every level's grid is written into the HTML, and the checked level's shows. That costs HTML, as [Works without JavaScript](#works-without-javascript) says.
+
 ## Props
 
 | Prop             | Type                                                   | Default                              | What it does                                                                                                                                                                                                                                                                          |
@@ -97,6 +160,7 @@ Series without a `color` take the palette's colours in order: up to eight, of wh
 | `data`           | `CountryValues`                                        |                                      | One series, the short way: a value per country, keyed by ISO 3166-1 alpha-2 code in any case. A country left out, `null` or `NaN` has no data.                                                                                                                                        |
 | `color`          | `string`                                               | palette                              | The colour of `data`. Any CSS colour, `light-dark()` included.                                                                                                                                                                                                                        |
 | `label`          | `string`                                               | `''`                                 | What `data` measures, for the tooltip and the legend.                                                                                                                                                                                                                                 |
+| `points`         | `MapPoint[]`                                           |                                      | One series of places, in place of `data`: `{ lon, lat, value?, label? }` each. A point lights up the one cell it falls in.                                                                                                                                                            |
 | `series`         | `Series[]`                                             |                                      | Several things measured at once, each with its own colour. Takes the place of `data`, `color` and `label`.                                                                                                                                                                            |
 | `scale`          | `'linear' \| 'sqrt' \| 'log' \| 'quantile' \| ScaleFn` | `'linear'`                           | How a value becomes a strength of colour. `sqrt` lifts small values, `log` suits values that span orders of magnitude, `quantile` ranks them so each step holds as many countries. A function gets `(value, min, max)` and returns 0 to 1.                                            |
 | `steps`          | `number`                                               | `5`                                  | How many strengths a series is drawn in. `1` only marks the countries that have a value; `0` is a continuous ramp.                                                                                                                                                                    |
@@ -106,6 +170,12 @@ Series without a `color` take the palette's colours in order: up to eight, of wh
 | `bounds`         | `readonly [number, number, number, number]`            |                                      | Draws only part of the map: `[west, south, east, north]` in degrees, the order of a GeoJSON bounding box. Cells outside are left out, and so is every country with no cell inside, its values included. The window snaps outward to whole cells and can't cross the grid's left edge. |
 | `gap`            | `number`                                               | `0.14`                               | The space between cells, as a share of a cell, 0 to 0.9.                                                                                                                                                                                                                              |
 | `shape`          | `'square' \| 'round'`                                  | `'square'`                           | Square pixels or round dots.                                                                                                                                                                                                                                                          |
+| `precision`      | `'cell' \| 'country'`                                  | `'cell'`                             | How `points` are drawn: only the cells they fall in, or added up into whole countries.                                                                                                                                                                                                |
+| `borders`        | `boolean`                                              | `false`                              | Draws a line wherever two countries meet.                                                                                                                                                                                                                                             |
+| `zoomable`       | `boolean`                                              | `false`                              | Adds a zoom control. With `detail`, each level draws a finer grid; without, the same cells larger (1×, 2×, 4×, 8×). Zoomed in, the map scrolls inside its own box.                                                                                                                    |
+| `detail`         | `PixelGrid[]`                                          |                                      | Finer grids to zoom into, with `zoomable`. Each is a level, drawn so that a cell keeps its size on screen.                                                                                                                                                                            |
+| `staticDetail`   | `boolean`                                              | `false`                              | Writes every level of `detail` into the HTML, so that zooming changes grid on a page that never runs JavaScript.                                                                                                                                                                      |
+| `zoom`           | `number`                                               | `1`                                  | The zoom: that of a level, or the nearest to it. Bindable.                                                                                                                                                                                                                            |
 | `interactive`    | `'all' \| 'data' \| 'none'`                            | `'all'`                              | Which countries answer to the pointer and the keyboard: every one, only those with a value, or none, which makes the map a still picture.                                                                                                                                             |
 | `selectable`     | `boolean`                                              | `false`                              | Lets a click, Enter or Space pick a country that has a value.                                                                                                                                                                                                                         |
 | `selected`       | `string \| null`                                       | `null`                               | The picked country's code. Bindable.                                                                                                                                                                                                                                                  |
@@ -115,18 +185,20 @@ Series without a `color` take the palette's colours in order: up to eight, of wh
 | `onhover`        | `(country: CountryModel \| null) => void`              |                                      | Called with the country the pointer or the focus is on, and with `null` when it leaves.                                                                                                                                                                                               |
 | `onselect`       | `(country: CountryModel \| null) => void`              |                                      | Called when a country is picked on the map, and with `null` when the pick is undone.                                                                                                                                                                                                  |
 | `tooltip`        | `Snippet<[CountryModel, SeriesModel[]]>`               |                                      | Your own tooltip content.                                                                                                                                                                                                                                                             |
+| `placeTooltip`   | `Snippet<[PlaceModel, SeriesModel[]]>`                 |                                      | Your own tooltip for a place: a cell that points fall in.                                                                                                                                                                                                                             |
 | other attributes | `HTMLAttributes<HTMLDivElement>`                       |                                      | Go on the root `<div>`: `class`, `style`, `id`, `data-*` and so on.                                                                                                                                                                                                                   |
 
 Each entry of `series`:
 
-| Field    | Type                        | Default                | What it does                                                                                    |
-| -------- | --------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------- |
-| `label`  | `string`                    | required               | Names the series in the tooltip and the legend.                                                 |
-| `data`   | `CountryValues`             | required               | The value of each country. A country left out, `null` or `NaN` has no data.                     |
-| `color`  | `string`                    | palette                | Any CSS colour. Left out, series _n_ takes `--spm-series-n`; a ninth series shares the first's. |
-| `min`    | `number`                    | `0`                    | The value drawn as nothing. A country at or below it keeps its tooltip but gets no tint.        |
-| `max`    | `number`                    | largest value in view  | The value drawn at full strength; larger values are drawn at full strength too.                 |
-| `format` | `(value: number) => string` | `toLocaleString('en')` | How a value reads in the tooltip and the legend.                                                |
+| Field    | Type                        | Default                | What it does                                                                                                       |
+| -------- | --------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `label`  | `string`                    | required               | Names the series in the tooltip and the legend.                                                                    |
+| `data`   | `CountryValues`             |                        | The value of each country. A country left out, `null` or `NaN` has no data. Give this or `points`.                 |
+| `points` | `MapPoint[]`                |                        | Values at places, in place of `data`. Drawn cell by cell, or by country with `precision="country"`.                |
+| `color`  | `string`                    | palette                | Any CSS colour. Left out, series _n_ takes `--spm-series-n`; a ninth series shares the first's.                    |
+| `min`    | `number`                    | `0`                    | The value drawn as nothing. A country at or below it keeps its tooltip but gets no tint.                           |
+| `max`    | `number`                    | largest value in view  | The value drawn at full strength; larger values are drawn at full strength too. With `points`, the largest cell's. |
+| `format` | `(value: number) => string` | `toLocaleString('en')` | How a value reads in the tooltip and the legend.                                                                   |
 
 The types `PixelMapProps` and `PixelMapLegendProps` are exported for wrappers.
 
@@ -138,6 +210,8 @@ Every colour the map draws is a CSS custom property, which you can set on the ma
 | ------------------------------------ | ------------------------------ | -------------------------------------------------------------------------- |
 | `--spm-land`                         | `light-dark(#e4e6ea, #2c3038)` | Cells of a country with nothing to show, and what every tint is mixed into |
 | `--spm-outline`                      | `light-dark(#16181d, #f4f5f7)` | The outline of the country under the pointer or the focus, or picked       |
+| `--spm-border`                       | `light-dark(#6b7280, #8b93a1)` | The lines between countries, with `borders`                                |
+| `--spm-border-width`                 | `0.2`                          | How wide those lines are, as a share of a cell                             |
 | `--spm-tip-bg`                       | `light-dark(#16181d, #f4f5f7)` | The tooltip's background                                                   |
 | `--spm-tip-color`                    | `light-dark(#ffffff, #16181d)` | The tooltip's text                                                         |
 | `--spm-tip-radius`                   | `4px`                          | The tooltip's corners                                                      |
@@ -175,15 +249,17 @@ Set the properties on a wrapper of your own, as here: a `class` passed to `Pixel
 
 ## Grids and resolutions
 
-Three grids ship. The default comes with the component; the other two are separate imports, so you only bundle the ones you use.
+Five grids ship. The default comes with the component; the others are separate imports, so you only bundle the ones you use.
 
-| Grid                                  | Cell | Cells     | For                      |
-| ------------------------------------- | ---- | --------- | ------------------------ |
-| `svelte-pixel-map/grids/world-coarse` | 3°   | 120 × 47  | A thumbnail or a sidebar |
-| `world` from `svelte-pixel-map`       | 2°   | 180 × 70  | The default              |
-| `svelte-pixel-map/grids/world-fine`   | 1°   | 360 × 140 | A map drawn large        |
+| Grid                                  | Cell  | Cells       | For                                   |
+| ------------------------------------- | ----- | ----------- | ------------------------------------- |
+| `svelte-pixel-map/grids/world-coarse` | 3°    | 120 × 47    | A thumbnail or a sidebar              |
+| `world` from `svelte-pixel-map`       | 2°    | 180 × 70    | The default                           |
+| `svelte-pixel-map/grids/world-fine`   | 1°    | 360 × 140   | A map drawn large                     |
+| `svelte-pixel-map/grids/world-finer`  | 0.5°  | 720 × 280   | A region drawn large, or a zoom level |
+| `svelte-pixel-map/grids/world-finest` | 0.25° | 1,440 × 560 | The deepest zoom level                |
 
-All three are equirectangular, from 84°N down to 56°S (57°S for the coarse grid), with the left edge at 170°W. A country too small to win a cell by area is given one, so that it can still be seen and hovered; on the default grid such a cell is within a cell and a half of where the country is. The coarse grid is a sketch: there the smallest countries sit near their place, up to two cells off.
+All five are equirectangular, from 84°N down to 56°S (57°S for the coarse grid), with the left edge at 170°W. On the two finest a whole world is 720 or 1,440 cells across, which a screen shows as a silhouette more than as pixels: they are meant for `bounds`, for `points`, and as the `detail` of a map that zooms.
 
 ```svelte
 <script lang="ts">
@@ -311,14 +387,21 @@ When JavaScript runs, the component adds:
 - a tooltip that follows the pointer; on a touch screen it stays at the country, where the finger doesn't cover it;
 - one tab stop for the whole map, with the arrow keys, Home and End to move between the countries that have a value;
 - picking a country with a click, Enter or Space, when `selectable` is set;
-- the `onhover` and `onselect` callbacks.
+- the `onhover` and `onselect` callbacks;
+- with `zoomable`: drawing the finer grid of each level, dragging the zoomed map, zooming with Ctrl or ⌘ and the wheel, and keeping the same spot in view from one level to the next.
 
-That hover is why every country is drawn in a layer of its own, with its tooltip beside it. On the default grid a server-rendered map is about 146 KB of HTML, 10 KB gzipped. With `interactive="data"` only the countries that have a value get a layer (about 21 KB, 4 KB gzipped, for eight countries), and `interactive="none"` is a still picture of about 15 KB.
+Without JavaScript the zoom control still works, since it is a row of radio buttons that CSS reads. The levels then draw the first grid larger; with `staticDetail` every level's grid is in the HTML, and they draw finer grids as they do when the page runs. A tooltip can't follow the pointer there, so on a zoomed map it is pinned to the corner of what shows.
+
+That hover is why every country is drawn in a layer of its own, with its tooltip beside it. On the default grid a server-rendered map is about 150 KB of HTML, 10 KB gzipped. With `interactive="data"` only the countries that have a value get a layer (about 21 KB, 4 KB gzipped, for eight countries), and `interactive="none"` is a still picture of about 15 KB.
+
+`staticDetail` adds the HTML of every level it writes: for the whole world about 190 KB at 1°, 270 KB at 0.5° and 460 KB at 0.25° (16, 27 and 52 KB gzipped). A region drawn with `bounds` is far smaller: Europe at all three is about 185 KB, 17 KB gzipped. Leave it off on a page that hydrates, where the grid of a level is drawn when the level is picked.
 
 ## Accessibility
 
 - The map is a group named by `title`. Each country with a value is an image named by its values, such as "Serbia: Active 540, Trial 25". With `selectable` it is a toggle button instead, with `aria-pressed`.
 - Countries without a value are hidden from screen readers and show their name on hover only.
+- With `points`, a country's name gives its total, such as "Serbia: Active 540". The single cells are for the pointer: they are hidden from screen readers and are not tab stops.
+- The zoom control is a group of radio buttons, one a level, named "Zoom 1×", "Zoom 2×" and so on. The zoomed map scrolls like any scrolling box, and the arrow keys bring the country they land on into view.
 - Tab reaches the map. The arrow keys move to the nearest country with a value in that direction, Home and End to the first and the last, and Enter or Space picks one. Focus draws the same outline and tooltip as hover.
 - Tooltips are hidden from screen readers, since the country's accessible name already lists every value. A custom `tooltip` is for sighted readers only.
 - Hatching tells series apart by more than hue. From the fourth series on, choose the colours yourself.
@@ -355,7 +438,7 @@ export function GET() {
 }
 ```
 
-Besides the map's options it takes `colors` (a colour per series that gives none; the palette's light colours by default), `land` (`#e4e6ea` by default), `background` (none by default), `width` in pixels (left out, the SVG scales to its container) and `title`. For a dark picture, pass `land: '#2c3038'` and `colors: PALETTE.map((c) => c.dark)`.
+Besides the map's options it takes `colors` (a colour per series that gives none; the palette's light colours by default), `land` (`#e4e6ea` by default), `border` (the lines of `borders`, `#6b7280` by default), `background` (none by default), `width` in pixels (left out, the SVG scales to its container) and `title`. For a dark picture, pass `land: '#2c3038'` and `colors: PALETTE.map((c) => c.dark)`. It draws `points` and `borders` as the component does; zoom is the component's alone.
 
 The package's main entry also exports the Svelte components, so it loads only where `.svelte` files can: SvelteKit, or any bundler set up for Svelte. Everything that isn't a component is also at `svelte-pixel-map/core`, which is plain JavaScript and loads anywhere, a Node script included:
 
@@ -378,7 +461,7 @@ writeFileSync(
 
 ### `createMapModel` and `PixelMapLegend`
 
-`createMapModel(options)` works out everything the map draws: each series' range and legend steps, and each country's cells, tint, hatching and label. The component and `renderSvg` both draw from it, and you can draw your own way from it too. It throws a `TypeError` for a missing grid, an unknown scale or a `bounds` that isn't four numbers.
+`createMapModel(options)` works out everything the map draws: each series' range and legend steps, each country's cells, tint, hatching and label, the `places` that points fall in, and the `borders` as one path. The component and `renderSvg` both draw from it, and you can draw your own way from it too. It throws a `TypeError` for a missing grid, an unknown scale or a `bounds` that isn't four numbers.
 
 `PixelMapLegend` is the legend on its own, for a page that puts it somewhere other than under the map. Give it the series of a model made with the map's options:
 
@@ -434,7 +517,7 @@ The library takes no position on borders. It draws what its source draws, and `r
 
 The component's styles use CSS `color-mix()` and `light-dark()`. Both work in Chrome and Edge 123, Firefox 120 and Safari 17.5 on macOS and iOS, and later versions; `light-dark()` is the newer of the two (versions from MDN's browser compatibility data). Pictures from `renderSvg` use no CSS.
 
-The component needs Svelte 5 (peer dependency `svelte@^5.0.0`) and uses runes. It doesn't need SvelteKit.
+The component needs Svelte 5.20 or later (peer dependency `svelte@^5.20.0`) and uses runes. It doesn't need SvelteKit.
 
 ## What it isn't
 

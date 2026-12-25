@@ -24,3 +24,24 @@ export const fixtureGrid: PixelGrid = {
 		DD: { name: 'Dland', runs: [3, 7, 1], anchor: [7, 3], forced: true }
 	}
 };
+
+/**
+ * The same map with cells half the size: every cell becomes four. For the zoom, which draws a
+ * finer grid at each level.
+ */
+export function refine(grid: PixelGrid): PixelGrid {
+	const countries: PixelGrid['countries'] = {};
+	for (const [code, country] of Object.entries(grid.countries)) {
+		const runs: number[] = [];
+		for (let i = 0; i < country.runs.length; i += 3) {
+			const [row, col, length] = country.runs.slice(i, i + 3);
+			runs.push(row * 2, col * 2, length * 2, row * 2 + 1, col * 2, length * 2);
+		}
+		countries[code] = {
+			...country,
+			runs,
+			anchor: [country.anchor[0] * 2, country.anchor[1] * 2]
+		};
+	}
+	return { ...grid, cols: grid.cols * 2, rows: grid.rows * 2, step: grid.step / 2, countries };
+}

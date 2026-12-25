@@ -1,6 +1,7 @@
 /**
  * Works out, once per set of options, everything a renderer draws: each series' domain and
- * legend, and each country's cells, strengths, hatching and words.
+ * legend, each country's cells, strengths, hatching and words, the cells that points fall in,
+ * and the lines between countries.
  */
 
 import type {
@@ -8,15 +9,19 @@ import type {
 	CountryModel,
 	MapModel,
 	MapOptions,
+	MapPoint,
 	Mark,
 	PixelGrid,
+	PlaceModel,
 	SeriesModel
 } from '../types.js';
 import { DEFAULT_FLOOR, DEFAULT_GAP, DEFAULT_STEPS } from './constants.js';
 import {
 	anchorPercent,
+	bordersPath,
 	cellsPath,
 	clipRuns,
+	formatNumber,
 	hatchInset,
 	hatchPath,
 	mergeRuns,
@@ -92,11 +97,49 @@ export function createMapModel(options: MapOptions): MapModel {
 	if (view) crop(territories, view);
 	const cols = view ? view.cols : grid.cols;
 	const rows = view ? view.rows : grid.rows;
-	const valuesBySeries = options.series.map((series) => collectValues(series.data, territories));
+	// A series with `points` is drawn cell by cell, unless `precision` asks for whole countries.
+	const byCell = options.precision !== 'country';
+	const pointed = options.series.map((input) => Array.isArray(input.points));
+	const owner =
+		options.borders === true || pointed.some(Boolean) ? ownerOf(territories, cols, rows) : null;
+
+	/** Each series' value by country, and for a series drawn cell by cell, by cell as well. */
+	const valuesBySeries: Map<string, number>[] = [];
+	const cellsBySeries: (Map<number, number> | null)[] = [];
+	/** The points that fell in each cell that is drawn as a place. */
+	const pointsByCell = new Map<number, MapPoint[]>();
+	options.series.forEach((input, i) => {
+		if (!pointed[i] || !owner) {
+			valuesBySeries.push(collectValues(input.data, territories));
+			cellsBySeries.push(null);
+			return;
+		}
+		const totals = new Map<string, number>();
+		const cells = new Map<number, number>();
+		for (const point of input.points!) {
+			const value = point?.value ?? 1;
+			if (!isValue(value)) continue;
+			const index = cellOf(point, grid, view, owner, cols, rows);
+			if (index < 0) continue;
+			const k = owner[index];
+			if (k !== 0) {
+				const code = territories.codes[k - 1];
+				totals.set(code, (totals.get(code) ?? 0) + value);
+			}
+			if (!byCell) continue;
+			cells.set(index, (cells.get(index) ?? 0) + value);
+			const here = pointsByCell.get(index);
+			if (here) here.push(point);
+			else pointsByCell.set(index, [point]);
+		}
+		valuesBySeries.push(totals);
+		cellsBySeries.push(byCell ? cells : null);
+	});
 
 	const scales: Scale[] = [];
 	const series: SeriesModel[] = options.series.map((input, index) => {
-		const values = valuesBySeries[index];
+		// What the series is drawn by sets its range: its cells, or its countries.
+		const values = cellsBySeries[index] ?? valuesBySeries[index];
 		const min = finiteOr(input.min, 0);
 		let largest = -Infinity;
 		let hasData = false;
@@ -120,13 +163,21 @@ export function createMapModel(options: MapOptions): MapModel {
 	});
 
 	const inset = hatchInset(gap, shape);
-	const countries = territories.codes.map((code): CountryModel => {
-		const { name, runs, anchor } = territories.byCode.get(code)!;
+	/**
+	 * How one piece of the map is drawn: a country, or the single cell of a place. `valueOf`
+	 * gives each series' value there, and `tints` says whether that series colours this piece.
+	 */
+	const draw = (
+		name: string,
+		runs: readonly number[],
+		valueOf: (series: number) => number | undefined,
+		tints: (series: number) => boolean
+	) => {
 		const values: (number | null)[] = [];
 		const marks: Mark[] = [];
 		let words = '';
 		for (let i = 0; i < series.length; i++) {
-			const value = valuesBySeries[i].get(code);
+			const value = valueOf(i);
 			if (value === undefined) {
 				values.push(null);
 				continue;
@@ -134,29 +185,164 @@ export function createMapModel(options: MapOptions): MapModel {
 			values.push(value);
 			const { label, format } = series[i];
 			words += (words ? ', ' : `${name}: `) + (label ? `${label} ${format(value)}` : format(value));
+			if (!tints(i)) continue;
 			const t = strength(scales[i].position(value), steps, floor);
 			if (t > 0) marks.push({ series: i, t });
 		}
 		// Strongest first; on a tie, the earlier series.
 		marks.sort((a, b) => b.t - a.t || a.series - b.series);
 		const hatch = marks.slice(1, 3);
+		const hatchD: [string, string] = [
+			hatch[0] ? hatchPath(runs, 'rise', inset) : '',
+			hatch[1] ? hatchPath(runs, 'fall', inset) : ''
+		];
 		return {
-			code,
-			name,
 			d: cellsPath(runs),
-			anchor: anchorPercent(anchor, cols, rows),
 			values,
 			fill: marks[0] ?? null,
 			hatch,
-			hatchD: [
-				hatch[0] ? hatchPath(runs, 'rise', inset) : '',
-				hatch[1] ? hatchPath(runs, 'fall', inset) : ''
-			],
+			hatchD,
 			label: words || name
+		};
+	};
+
+	const countries = territories.codes.map((code): CountryModel => {
+		const { name, runs, anchor } = territories.byCode.get(code)!;
+		return {
+			code,
+			name,
+			anchor: anchorPercent(anchor, cols, rows),
+			// A series drawn cell by cell still says its total here, and leaves the tint to its cells.
+			...draw(
+				name,
+				runs,
+				(i) => valuesBySeries[i].get(code),
+				(i) => cellsBySeries[i] === null
+			)
 		};
 	});
 
-	return { cols, rows, gap, shape, series, countries };
+	const places = [...pointsByCell.keys()]
+		.sort((a, b) => a - b)
+		.map((index): PlaceModel => {
+			const col = index % cols;
+			const row = (index - col) / cols;
+			const k = owner![index];
+			const code = k === 0 ? null : territories.codes[k - 1];
+			const points = pointsByCell.get(index)!;
+			const name =
+				labelsOf(points) ||
+				(code === null
+					? coordinates(grid, (view ? view.col : 0) + col, (view ? view.row : 0) + row)
+					: territories.byCode.get(code)!.name);
+			return {
+				key: `${col}:${row}`,
+				col,
+				row,
+				code,
+				name,
+				points,
+				anchor: anchorPercent([col, row], cols, rows),
+				...draw(
+					name,
+					[row, col, 1],
+					(i) => cellsBySeries[i]?.get(index),
+					() => true
+				)
+			};
+		});
+
+	return {
+		cols,
+		rows,
+		gap,
+		shape,
+		series,
+		countries,
+		places,
+		borders: options.borders === true && owner ? bordersPath(owner, cols, rows) : ''
+	};
+}
+
+/** Each cell's country, row by row: its place in `codes` plus one, or 0 for sea. */
+function ownerOf(territories: Territories, cols: number, rows: number): Uint16Array {
+	const owner = new Uint16Array(cols * rows);
+	territories.codes.forEach((code, k) => {
+		const { runs } = territories.byCode.get(code)!;
+		for (let i = 0; i + 2 < runs.length; i += 3) {
+			const start = runs[i] * cols + runs[i + 1];
+			owner.fill(k + 1, start, start + runs[i + 2]);
+		}
+	});
+	return owner;
+}
+
+/**
+ * The cell a point is drawn in, as `row * cols + col` of what is drawn, or -1 when the point
+ * is outside it or isn't two numbers. A point whose own cell is sea goes to the nearest land
+ * cell touching it, if there is one: a town on the coast whose cell went to the water.
+ */
+function cellOf(
+	point: MapPoint,
+	grid: PixelGrid,
+	view: Window | null,
+	owner: Uint16Array,
+	cols: number,
+	rows: number
+): number {
+	if (!isValue(point?.lon) || !isValue(point?.lat)) return -1;
+	const x = ((((point.lon - grid.west) % 360) + 360) % 360) / grid.step - (view ? view.col : 0);
+	const y = (grid.north - point.lat) / grid.step - (view ? view.row : 0);
+	if (!(x >= 0 && x < cols && y >= 0 && y < rows)) return -1;
+	const col = Math.floor(x);
+	const row = Math.floor(y);
+	let best = row * cols + col;
+	if (owner[best] !== 0) return best;
+	let least = Infinity;
+	for (let r = Math.max(0, row - 1); r <= Math.min(rows - 1, row + 1); r++) {
+		for (let c = Math.max(0, col - 1); c <= Math.min(cols - 1, col + 1); c++) {
+			if (owner[r * cols + c] === 0) continue;
+			const distance = (c + 0.5 - x) ** 2 + (r + 0.5 - y) ** 2;
+			if (distance < least) {
+				least = distance;
+				best = r * cols + c;
+			}
+		}
+	}
+	return best;
+}
+
+/**
+ * The labels of the points in one cell, without repeats, the largest total first (the earlier
+ * on a tie) and three at most: `Belgrade, Zemun`, or `A, B, C and 2 more`. Empty without labels.
+ */
+function labelsOf(points: readonly MapPoint[]): string {
+	const totals = new Map<string, number>();
+	for (const point of points) {
+		const label = typeof point.label === 'string' ? point.label.trim() : '';
+		if (label) totals.set(label, (totals.get(label) ?? 0) + (point.value ?? 1));
+	}
+	const labels = [...totals.keys()].sort((a, b) => totals.get(b)! - totals.get(a)!);
+	const shown = labels.slice(0, 3).join(', ');
+	return labels.length > 3 ? `${shown} and ${labels.length - 3} more` : shown;
+}
+
+/** The middle of a cell of the grid in words: `44.5°N 20.5°E`. */
+function coordinates(grid: PixelGrid, col: number, row: number): string {
+	const latitude = grid.north - (row + 0.5) * grid.step;
+	const longitude = ((((grid.west + (col + 0.5) * grid.step + 180) % 360) + 360) % 360) - 180;
+	const side = (value: number, positive: string, negative: string) =>
+		`${formatNumber(Math.abs(value), 1)}°${value < 0 ? negative : positive}`;
+	return `${side(latitude, 'N', 'S')} ${side(longitude, 'E', 'W')}`;
+}
+
+/** How many cells across and down a grid is drawn, with or without `bounds`. */
+export function sizeOf(
+	grid: PixelGrid,
+	bounds?: MapOptions['bounds']
+): { cols: number; rows: number } {
+	const view = windowOf(grid, bounds);
+	return { cols: view?.cols ?? grid.cols, rows: view?.rows ?? grid.rows };
 }
 
 /**

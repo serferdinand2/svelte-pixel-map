@@ -50,21 +50,47 @@ export interface GridCountry {
 /** A value per country, keyed by ISO 3166-1 alpha-2 code (any case). */
 export type CountryValues = Record<string, number | null | undefined>;
 
+/** A value at a place on the map, such as a city. */
+export interface MapPoint {
+	/** Longitude in degrees, east positive. It wraps, so 190 is the same as -170. */
+	lon: number;
+	/** Latitude in degrees, north positive. */
+	lat: number;
+	/** Defaults to 1, so that points without a value are counted. */
+	value?: number;
+	/** Names the place in its tooltip: `Belgrade`. */
+	label?: string;
+}
+
 /** One thing being measured: its own colour, its own values. */
 export interface Series {
 	/** Names the series in the tooltip and the legend. */
 	label: string;
 	/** The value of each country. A country left out, `null` or `NaN` has no data. */
-	data: CountryValues;
+	data?: CountryValues;
+	/**
+	 * Values at places, in place of `data`: each point lights up the one cell it falls in, and
+	 * points in one cell are added together. See `MapOptions.precision`.
+	 */
+	points?: readonly MapPoint[];
 	/** Any CSS colour. Left out, the series takes the next colour of the palette. */
 	color?: string;
 	/** The value drawn as nothing. Defaults to 0. */
 	min?: number;
-	/** The value drawn at full strength. Defaults to the largest value on the map. */
+	/**
+	 * The value drawn at full strength. Defaults to the largest value on the map: the largest
+	 * country's, or with `points` the largest cell's.
+	 */
 	max?: number;
 	/** How a value reads in the tooltip and the legend. Defaults to `toLocaleString('en')`. */
 	format?: (value: number) => string;
 }
+
+/**
+ * How a series' `points` are drawn: `cell` lights up only the cell each point falls in;
+ * `country` adds them up by country and tints the whole country, as `data` would.
+ */
+export type Precision = 'cell' | 'country';
 
 /**
  * How a value becomes a strength between 0 and 1:
@@ -109,6 +135,10 @@ export interface MapOptions {
 	gap?: number;
 	/** Defaults to `square`. */
 	shape?: CellShape;
+	/** How `points` are drawn. Defaults to `cell`. */
+	precision?: Precision;
+	/** Draws a line wherever two countries meet. Defaults to false. */
+	borders?: boolean;
 }
 
 // ---------------------------------------------------------------- the model
@@ -123,6 +153,16 @@ export interface MapModel {
 	series: SeriesModel[];
 	/** Every country drawn (after `remap` and `bounds`), in the grid's own order of codes. */
 	countries: CountryModel[];
+	/**
+	 * Every cell that points fall in, row by row from the top left: drawn over the countries.
+	 * Empty unless a series has `points` and `precision` is `cell`.
+	 */
+	places: PlaceModel[];
+	/**
+	 * The lines where two countries meet, as one SVG path in cell units; an empty string
+	 * without `borders`.
+	 */
+	borders: string;
 }
 
 export interface SeriesModel {
@@ -183,6 +223,36 @@ export interface CountryModel {
 	label: string;
 }
 
+/** One cell that points fall in. It is drawn like a country of a single cell. */
+export interface PlaceModel {
+	/** `col:row`: unique on the map. */
+	key: string;
+	/** The cell, counted from the top left of what is drawn. */
+	col: number;
+	row: number;
+	/** The country the cell belongs to, or null for a cell in the sea. */
+	code: string | null;
+	/**
+	 * The labels of the points here, the largest first, three at most: `Belgrade, Zemun`.
+	 * Without labels, the country's name, or the cell's coordinates in the sea.
+	 */
+	name: string;
+	/** The points that fell in the cell, series by series, in the order they were given. */
+	points: MapPoint[];
+	/** The cell as an SVG path, in cell units. */
+	d: string;
+	/** Where a tooltip points, as percentages of the map's width and height. */
+	anchor: { x: number; y: number };
+	/** The sum of each series' points here, by series index; null where a series has none. */
+	values: (number | null)[];
+	/** As in `CountryModel`: the series that tints the cell, and the ones hatched over it. */
+	fill: Mark | null;
+	hatch: Mark[];
+	hatchD: [string, string];
+	/** The place in words: `Belgrade: Active 12`. */
+	label: string;
+}
+
 // ---------------------------------------------------------------- the static renderer
 
 /** `renderSvg` writes real colours into the file, so these must be hex (`#rgb` or `#rrggbb`). */
@@ -191,6 +261,8 @@ export interface RenderSvgOptions extends MapOptions {
 	colors?: string[];
 	/** Cells of a country with nothing to show. Defaults to `#e4e6ea`. */
 	land?: string;
+	/** The lines `borders` draws. Defaults to `#6b7280`. */
+	border?: string;
 	/** Painted behind the map; null leaves it transparent. Defaults to null. */
 	background?: string | null;
 	/** The `width` attribute, in pixels; the height follows the grid. Left out, the SVG scales. */

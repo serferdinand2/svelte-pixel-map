@@ -20,6 +20,13 @@ export const PROPS: Row[] = [
 			'One series, the short way: a value per country, keyed by ISO 3166-1 alpha-2 code in any case. A country left out, `null` or `NaN` has no data.'
 	},
 	{
+		name: 'points',
+		type: 'MapPoint[]',
+		default: '',
+		description:
+			'One series of places, in place of `data`: `{ lon, lat, value?, label? }` each. A point lights up the one cell it falls in; points in one cell are added together. A point without a `value` counts as 1.'
+	},
+	{
 		name: 'color',
 		type: 'string',
 		default: 'palette',
@@ -91,6 +98,46 @@ export const PROPS: Row[] = [
 		description: 'Square pixels or round dots.'
 	},
 	{
+		name: 'precision',
+		type: "'cell' | 'country'",
+		default: "`'cell'`",
+		description:
+			'How `points` are drawn: `cell` lights up only the cells they fall in; `country` adds them up and tints whole countries, as `data` would.'
+	},
+	{
+		name: 'borders',
+		type: 'boolean',
+		default: '`false`',
+		description: 'Draws a line wherever two countries meet. The coast gets none.'
+	},
+	{
+		name: 'zoomable',
+		type: 'boolean',
+		default: '`false`',
+		description:
+			'Adds a zoom control. With `detail`, each level draws a finer grid: more cells, not larger ones. Without, the same cells are drawn larger: 1×, 2×, 4× and 8×. Zoomed in, the map scrolls inside its own box, without JavaScript too. With it, the map can be dragged, and Ctrl or ⌘ with the wheel (or a pinch on a trackpad) zooms at the pointer.'
+	},
+	{
+		name: 'detail',
+		type: 'PixelGrid[]',
+		default: '',
+		description:
+			'Finer grids to zoom into, with `zoomable`. Each is a zoom level, drawn so that a cell keeps its size on screen: `[worldFine, worldFiner]` under the default grid gives 1×, 2× and 4×. A grid that is no finer than `grid` is left out.'
+	},
+	{
+		name: 'staticDetail',
+		type: 'boolean',
+		default: '`false`',
+		description:
+			'Writes every level of `detail` into the HTML, so that zooming changes grid on a page that never runs JavaScript. The HTML grows with each level; without it, such a page draws the first grid larger.'
+	},
+	{
+		name: 'zoom',
+		type: 'number',
+		default: '`1`',
+		description: 'The zoom: that of a level, or the nearest to it. Bindable.'
+	},
+	{
 		name: 'interactive',
 		type: "'all' | 'data' | 'none'",
 		default: "`'all'`",
@@ -148,6 +195,13 @@ export const PROPS: Row[] = [
 			"Your own tooltip content. Gets the country and the series. Screen readers don't read it: they read the country's label, which lists every value."
 	},
 	{
+		name: 'placeTooltip',
+		type: 'Snippet<[PlaceModel, SeriesModel[]]>',
+		default: '',
+		description:
+			'Your own tooltip for a place: a cell that points fall in. Gets the place, with its `name`, `values`, `code` and the `points` that fell in it, and the series.'
+	},
+	{
 		name: 'other attributes',
 		type: 'HTMLAttributes<HTMLDivElement>',
 		default: '',
@@ -166,8 +220,16 @@ export const SERIES_FIELDS: Row[] = [
 	{
 		name: 'data',
 		type: 'CountryValues',
-		default: 'required',
-		description: 'The value of each country. A country left out, `null` or `NaN` has no data.'
+		default: '',
+		description:
+			'The value of each country. A country left out, `null` or `NaN` has no data. Give this or `points`.'
+	},
+	{
+		name: 'points',
+		type: 'MapPoint[]',
+		default: '',
+		description:
+			'Values at places, in place of `data`: `{ lon, lat, value?, label? }` each. Drawn cell by cell, or by country with `precision="country"`.'
 	},
 	{
 		name: 'color',
@@ -214,6 +276,16 @@ export const CSS_PROPS: CssRow[] = [
 		name: '--spm-outline',
 		default: 'light-dark(#16181d, #f4f5f7)',
 		description: 'The outline of the country under the pointer or the focus, or picked.'
+	},
+	{
+		name: '--spm-border',
+		default: 'light-dark(#6b7280, #8b93a1)',
+		description: 'The lines between countries, with `borders`.'
+	},
+	{
+		name: '--spm-border-width',
+		default: '0.2',
+		description: 'How wide those lines are, as a share of a cell.'
 	},
 	{
 		name: '--spm-tip-bg',
@@ -314,7 +386,7 @@ export const EXPORTS: ExportRow[] = [
 	{
 		name: 'types',
 		signature:
-			'PixelMapProps, PixelMapLegendProps, PixelGrid, GridCountry, CountryValues, Series, ScaleType, ScaleFn, CellShape, MapOptions, MapModel, SeriesModel, LegendStop, Mark, CountryModel, RenderSvgOptions',
+			'PixelMapProps, PixelMapLegendProps, PixelGrid, GridCountry, CountryValues, MapPoint, Series, ScaleType, ScaleFn, CellShape, Precision, MapOptions, MapModel, SeriesModel, LegendStop, Mark, CountryModel, PlaceModel, RenderSvgOptions',
 		description: 'Every type the functions and props use.'
 	}
 ];

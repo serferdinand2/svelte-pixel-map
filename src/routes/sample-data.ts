@@ -111,3 +111,65 @@ export const churned: CountryValues = {
 	KZ: 10,
 	DZ: 8
 };
+
+/** The same imaginary app's accounts by city, for maps drawn from `points`. */
+export const cities: {
+	label: string;
+	lon: number;
+	lat: number;
+	active: number;
+	trial: number;
+	churned: number;
+}[] = [
+	{ label: 'New York', lon: -74.01, lat: 40.71, active: 520, trial: 110, churned: 80 },
+	{ label: 'San Francisco', lon: -122.42, lat: 37.77, active: 430, trial: 90, churned: 70 },
+	{ label: 'Chicago', lon: -87.63, lat: 41.88, active: 260, trial: 60, churned: 45 },
+	{ label: 'Austin', lon: -97.74, lat: 30.27, active: 210, trial: 55, churned: 40 },
+	{ label: 'Seattle', lon: -122.33, lat: 47.61, active: 190, trial: 40, churned: 35 },
+	{ label: 'Toronto', lon: -79.38, lat: 43.65, active: 230, trial: 45, churned: 30 },
+	{ label: 'Vancouver', lon: -123.12, lat: 49.28, active: 160, trial: 30, churned: 20 },
+	{ label: 'Mexico City', lon: -99.13, lat: 19.43, active: 160, trial: 190, churned: 35 },
+	{ label: 'São Paulo', lon: -46.63, lat: -23.55, active: 280, trial: 240, churned: 110 },
+	{ label: 'Rio de Janeiro', lon: -43.17, lat: -22.91, active: 175, trial: 140, churned: 60 },
+	{ label: 'Buenos Aires', lon: -58.38, lat: -34.6, active: 95, trial: 70, churned: 25 },
+	{ label: 'Bogotá', lon: -74.07, lat: 4.71, active: 60, trial: 85, churned: 15 },
+	{ label: 'London', lon: -0.13, lat: 51.51, active: 540, trial: 60, churned: 85 },
+	{ label: 'Manchester', lon: -2.24, lat: 53.48, active: 220, trial: 30, churned: 35 },
+	{ label: 'Paris', lon: 2.35, lat: 48.86, active: 410, trial: 50, churned: 60 },
+	{ label: 'Lyon', lon: 4.84, lat: 45.76, active: 200, trial: 20, churned: 25 },
+	{ label: 'Berlin', lon: 13.4, lat: 52.52, active: 380, trial: 45, churned: 50 },
+	{ label: 'Munich', lon: 11.58, lat: 48.14, active: 300, trial: 30, churned: 35 },
+	{ label: 'Hamburg', lon: 9.99, lat: 53.55, active: 240, trial: 25, churned: 25 },
+	{ label: 'Amsterdam', lon: 4.9, lat: 52.37, active: 290, trial: 35, churned: 30 },
+	{ label: 'Madrid', lon: -3.7, lat: 40.42, active: 210, trial: 40, churned: 30 },
+	{ label: 'Barcelona', lon: 2.17, lat: 41.39, active: 140, trial: 35, churned: 20 },
+	{ label: 'Rome', lon: 12.5, lat: 41.9, active: 170, trial: 30, churned: 25 },
+	{ label: 'Milan', lon: 9.19, lat: 45.46, active: 160, trial: 25, churned: 20 },
+	{ label: 'Vienna', lon: 16.37, lat: 48.21, active: 140, trial: 15, churned: 15 },
+	{ label: 'Belgrade', lon: 20.46, lat: 44.82, active: 390, trial: 20, churned: 20 },
+	{ label: 'Novi Sad', lon: 19.83, lat: 45.27, active: 150, trial: 5, churned: 10 },
+	{ label: 'Zagreb', lon: 15.98, lat: 45.81, active: 120, trial: 10, churned: 10 },
+	{ label: 'Warsaw', lon: 21.01, lat: 52.23, active: 270, trial: 40, churned: 30 },
+	{ label: 'Stockholm', lon: 18.07, lat: 59.33, active: 180, trial: 15, churned: 15 },
+	{ label: 'Istanbul', lon: 28.98, lat: 41.01, active: 150, trial: 120, churned: 40 },
+	{ label: 'Moscow', lon: 37.62, lat: 55.76, active: 60, trial: 30, churned: 280 },
+	{ label: 'Lagos', lon: 3.38, lat: 6.52, active: 45, trial: 240, churned: 20 },
+	{ label: 'Nairobi', lon: 36.82, lat: -1.29, active: 30, trial: 110, churned: 10 },
+	{ label: 'Cape Town', lon: 18.42, lat: -33.92, active: 50, trial: 45, churned: 15 },
+	{ label: 'Johannesburg', lon: 28.05, lat: -26.2, active: 40, trial: 60, churned: 15 },
+	{ label: 'Cairo', lon: 31.24, lat: 30.04, active: 35, trial: 90, churned: 15 },
+	{ label: 'Dubai', lon: 55.27, lat: 25.2, active: 70, trial: 50, churned: 15 },
+	{ label: 'Mumbai', lon: 72.88, lat: 19.08, active: 190, trial: 250, churned: 65 },
+	{ label: 'Delhi', lon: 77.21, lat: 28.61, active: 170, trial: 220, churned: 55 },
+	{ label: 'Bengaluru', lon: 77.59, lat: 12.97, active: 120, trial: 140, churned: 40 },
+	{ label: 'Jakarta', lon: 106.85, lat: -6.21, active: 55, trial: 260, churned: 25 },
+	{ label: 'Singapore', lon: 103.82, lat: 1.35, active: 90, trial: 40, churned: 15 },
+	{ label: 'Tokyo', lon: 139.69, lat: 35.69, active: 120, trial: 25, churned: 45 },
+	{ label: 'Osaka', lon: 135.5, lat: 34.69, active: 50, trial: 10, churned: 20 },
+	{ label: 'Seoul', lon: 126.98, lat: 37.57, active: 85, trial: 30, churned: 20 },
+	{ label: 'Shanghai', lon: 121.47, lat: 31.23, active: 45, trial: 25, churned: 110 },
+	{ label: 'Beijing', lon: 116.41, lat: 39.9, active: 35, trial: 20, churned: 80 },
+	{ label: 'Sydney', lon: 151.21, lat: -33.87, active: 150, trial: 30, churned: 20 },
+	{ label: 'Melbourne', lon: 144.96, lat: -37.81, active: 90, trial: 20, churned: 15 },
+	{ label: 'Auckland', lon: 174.76, lat: -36.85, active: 40, trial: 10, churned: 5 }
+];

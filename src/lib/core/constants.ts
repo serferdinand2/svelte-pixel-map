@@ -32,6 +32,9 @@ export const HATCH_INSET = 0.1;
 /** The width of a hatch stroke, in cells. */
 export const HATCH_WIDTH = 0.2;
 
+/** The width of the line `borders` draws between two countries, in cells. */
+export const BORDER_WIDTH = 0.2;
+
 /**
  * The palette a series without a colour takes, in order: light and dark steps of the same
  * hues. The first three stay apart for colour-blind readers in any pairing, which a map needs

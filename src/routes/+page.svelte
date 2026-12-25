@@ -16,6 +16,8 @@
 	import basicSource from './examples/Basic.svelte?raw';
 	import CustomTooltip from './examples/CustomTooltip.svelte';
 	import customTooltipSource from './examples/CustomTooltip.svelte?raw';
+	import Places from './examples/Places.svelte';
+	import placesSource from './examples/Places.svelte?raw';
 	import Region from './examples/Region.svelte';
 	import regionSource from './examples/Region.svelte?raw';
 	import Remap from './examples/Remap.svelte';
@@ -179,7 +181,7 @@
 
 		<Example
 			id="region"
-			title="Zoom in on a region"
+			title="Draw one region"
 			code={published(regionSource)}
 			file="Region.svelte"
 		>
@@ -194,6 +196,30 @@
 			</p>
 			{#snippet demo()}
 				<Region />
+			{/snippet}
+		</Example>
+
+		<Example
+			id="places"
+			title="Places, borders and zoom"
+			code={published(placesSource)}
+			file="Places.svelte"
+		>
+			<p>
+				Give <code>points</code> in place of <code>data</code> and each one lights up only the cell
+				it falls in, so one town doesn't colour a whole country. Points in one cell are added
+				together, and the cell's tooltip names them. <code>precision="country"</code> draws the same points
+				as whole countries.
+			</p>
+			<p>
+				<code>borders</code> draws a line wherever two countries meet. <code>zoomable</code> adds
+				the control in the corner, and <code>detail</code> gives it finer grids to draw: Europe starts
+				at 1° a cell, 2× draws it at half a degree and 4× at a quarter. A cell keeps its size on screen,
+				so zooming in gives more cells, and each place a smaller one. Zoomed in, the map scrolls inside
+				its own box, and with a mouse it can be dragged.
+			</p>
+			{#snippet demo()}
+				<Places />
 			{/snippet}
 		</Example>
 

@@ -7,11 +7,13 @@
 		type CellShape,
 		type CountryModel,
 		type PixelGrid,
+		type Precision,
 		type ScaleType
 	} from '#lib';
 	import Code from './Code.svelte';
 	import Segmented from './Segmented.svelte';
 	import {
+		finerThan,
 		loadGrid,
 		mapProps,
 		playgroundCode,
@@ -21,7 +23,8 @@
 		type GridName,
 		type Interactive,
 		type RegionName,
-		type Settings
+		type Settings,
+		type Source
 	} from './playground';
 
 	let count = $state(2);
@@ -35,6 +38,10 @@
 	let interactive = $state<Interactive>('all');
 	let legend = $state(true);
 	let selectable = $state(false);
+	let source = $state<Source>('countries');
+	let precision = $state<Precision>('cell');
+	let borders = $state(false);
+	let zoomable = $state(false);
 
 	let selected = $state<string | null>(null);
 	let hovered = $state<CountryModel | null>(null);
@@ -51,7 +58,11 @@
 		region,
 		interactive,
 		legend,
-		selectable
+		selectable,
+		source,
+		precision,
+		borders,
+		zoomable
 	});
 	const props = $derived(mapProps(settings));
 	const code = $derived(playgroundCode(settings));
@@ -60,18 +71,38 @@
 	let loading = $state(false);
 	let failed = $state(false);
 
-	function chooseGrid(name: GridName) {
-		gridName = name;
-		if (name === 'default' || grids[name]) return;
+	/** Fetches the grids that aren't here yet: the one picked, and with zoom every finer one. */
+	function fetchGrids(names: GridName[]) {
+		const missing = names.filter(
+			(name): name is Exclude<GridName, 'default'> => name !== 'default' && !grids[name]
+		);
+		if (!missing.length) return;
 		loading = true;
 		failed = false;
-		loadGrid(name)
-			.then((loaded) => (grids = { ...grids, [name]: loaded }))
+		Promise.all(missing.map((name) => loadGrid(name)))
+			.then((loaded) => {
+				const next = { ...grids };
+				missing.forEach((name, index) => (next[name] = loaded[index]));
+				grids = next;
+			})
 			.catch(() => (failed = true))
 			.finally(() => (loading = false));
 	}
 
+	function chooseGrid(name: GridName) {
+		gridName = name;
+		fetchGrids(zoomable ? [name, ...finerThan(name)] : [name]);
+	}
+
+	function toggleZoom() {
+		if (zoomable) fetchGrids(finerThan(gridName));
+	}
+
 	const grid = $derived(grids[gridName] ?? world);
+	/** With zoom, each finer grid is a level: zooming in draws more cells, not larger ones. */
+	const detail = $derived(
+		zoomable ? finerThan(gridName).flatMap((name) => grids[name] ?? []) : undefined
+	);
 	const regionOptions = (Object.keys(REGIONS) as RegionName[]).map((value) => ({
 		value,
 		label: REGIONS[value].label
@@ -102,6 +133,7 @@
 			<PixelMap
 				{...props}
 				{grid}
+				{detail}
 				bind:selected
 				title="Playground map"
 				onhover={(country: CountryModel | null) => (hovered = country)}
@@ -171,6 +203,27 @@
 		</ul>
 
 		<Segmented
+			legend="Values"
+			name="pg-source"
+			options={[
+				{ value: 'countries', label: 'Per country' },
+				{ value: 'places', label: 'Per place' }
+			]}
+			bind:value={source}
+		/>
+		{#if source === 'places'}
+			<Segmented
+				legend="Precision"
+				name="pg-precision"
+				options={[
+					{ value: 'cell', label: 'Their cells' },
+					{ value: 'country', label: 'Whole countries' }
+				]}
+				bind:value={precision}
+			/>
+		{/if}
+
+		<Segmented
 			legend="Scale"
 			name="pg-scale"
 			options={[
@@ -210,7 +263,9 @@
 			options={[
 				{ value: 'coarse', label: 'Coarse, 3°' },
 				{ value: 'default', label: 'Default, 2°' },
-				{ value: 'fine', label: 'Fine, 1°' }
+				{ value: 'fine', label: 'Fine, 1°' },
+				{ value: 'finer', label: 'Finer, 0.5°' },
+				{ value: 'finest', label: 'Finest, 0.25°' }
 			]}
 			bind:value={() => gridName, chooseGrid}
 		/>
@@ -230,6 +285,10 @@
 
 		<div class="checks">
 			<label><input type="checkbox" bind:checked={legend} /> Legend</label>
+			<label><input type="checkbox" bind:checked={borders} /> Borders</label>
+			<label>
+				<input type="checkbox" bind:checked={zoomable} onchange={toggleZoom} /> Zoom
+			</label>
 			<label>
 				<input type="checkbox" bind:checked={selectable} onchange={toggleSelectable} />
 				Selectable

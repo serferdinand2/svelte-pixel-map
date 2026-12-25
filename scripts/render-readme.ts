@@ -28,14 +28,15 @@ registerHooks({
 const { renderSvg } = await import('../src/lib/core/render-svg.ts');
 const { PALETTE } = await import('../src/lib/core/constants.ts');
 const { default: world } = await import('../src/lib/grids/world.ts');
-const { active, trial, churned } = await import('../src/routes/sample-data.ts');
+const { default: worldFiner } = await import('../src/lib/grids/world-finer.ts');
+const { active, trial, churned, cities } = await import('../src/routes/sample-data.ts');
 
 const OUT = new URL('../images/', import.meta.url);
 
 /** The component's own defaults for each scheme, as hex. */
 const SCHEMES = {
-	light: { land: '#e4e6ea', colors: PALETTE.map((c) => c.light) },
-	dark: { land: '#2c3038', colors: PALETTE.map((c) => c.dark) }
+	light: { land: '#e4e6ea', border: '#6b7280', colors: PALETTE.map((c) => c.light) },
+	dark: { land: '#2c3038', border: '#8b93a1', colors: PALETTE.map((c) => c.dark) }
 } as const;
 
 /** Three made-up countries of 4 × 4 cells, two cells apart: one, two and three series. */
@@ -56,7 +57,7 @@ function block(col: number): number[] {
 	return [0, 1, 2, 3].flatMap((row) => [row, col, 4]);
 }
 
-const PICTURES: Record<string, Omit<RenderSvgOptions, 'land' | 'colors'>> = {
+const PICTURES: Record<string, Omit<RenderSvgOptions, 'land' | 'border' | 'colors'>> = {
 	world: {
 		grid: world,
 		series: [{ label: 'Active users', data: active }],
@@ -92,6 +93,20 @@ const PICTURES: Record<string, Omit<RenderSvgOptions, 'land' | 'colors'>> = {
 		width: 560,
 		title: 'Europe alone, drawn with bounds: active users by country'
 	},
+	places: {
+		grid: worldFiner,
+		series: [
+			{
+				label: 'Active users',
+				points: cities.map((city) => ({ lon: city.lon, lat: city.lat, value: city.active }))
+			}
+		],
+		scale: 'sqrt',
+		bounds: [-12, 34, 46, 72],
+		borders: true,
+		width: 720,
+		title: 'Europe at half a degree a cell, with borders: only the cells of the cities are coloured'
+	},
 	hatching: {
 		grid: keyGrid,
 		series: [
@@ -112,7 +127,10 @@ for (const [name, options] of Object.entries(PICTURES)) {
 	for (const [scheme, colours] of Object.entries(SCHEMES)) {
 		const file = new URL(`${name}-${scheme}.svg`, OUT);
 		const colors = name === 'dots' ? [colours.colors[6]] : [...colours.colors];
-		writeFileSync(file, `${renderSvg({ ...options, land: colours.land, colors })}\n`);
+		writeFileSync(
+			file,
+			`${renderSvg({ ...options, land: colours.land, border: colours.border, colors })}\n`
+		);
 		console.log(`wrote images/${name}-${scheme}.svg`);
 	}
 }

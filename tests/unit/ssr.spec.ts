@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { render } from 'svelte/server';
 import PixelMap from '../../src/lib/PixelMap.svelte';
-import { fixtureGrid as grid } from '../fixtures/grid.js';
+import { fixtureGrid as grid, refine } from '../fixtures/grid.js';
 
 const html = (props: Record<string, unknown>) => render(PixelMap, { props }).body;
 
@@ -101,5 +101,61 @@ describe('server-side rendering', () => {
 		const out = html({ data: { US: 5, DE: 3 } });
 		expect(out).toContain('data-code="US"');
 		expect(out).toContain('World map');
+	});
+
+	describe('zoom, on a page that may never run', () => {
+		const finer = refine(grid);
+		const finest = refine(finer);
+		/** The level classes of each map in the page, without the class Svelte scopes styles by. */
+		const maps = (out: string) =>
+			[...out.matchAll(/class="spm-map ([^"]*)"/g)].map((m) =>
+				m[1].replace(/\bsvelte-\S+/g, '').trim()
+			);
+		/** The size of each grid drawn: the layers of a map all say it, the legend's keys don't. */
+		const boxes = (out: string) => [
+			...new Set(
+				[...out.matchAll(/viewBox="([^"]+)" preserveAspectRatio="none"/g)].map((m) => m[1])
+			)
+		];
+		const zoomed = { ...props, zoomable: true, detail: [finer, finest] };
+
+		test('writes a radio and a label per level, and how wide each draws the map', () => {
+			const out = html(zoomed);
+			expect(out.match(/type="radio"/g)).toHaveLength(3);
+			expect(out).toMatch(/class="spm-zi spm-zi-0[^>]*checked/);
+			expect(out).toContain('aria-label="Zoom 4×"');
+			expect(out).toContain('--_z1: 2; --_z2: 4;');
+		});
+
+		test('draws one grid, at every level, unless asked for them all', () => {
+			const out = html(zoomed);
+			expect(maps(out)).toEqual(['spm-at-0 spm-at-1 spm-at-2']);
+			expect(boxes(out)).toEqual(['0 0 8 4']);
+		});
+
+		test('with `staticDetail`, writes every level`s grid and its legend, each at its own level', () => {
+			const out = html({ ...zoomed, staticDetail: true });
+			expect(maps(out)).toEqual(['spm-at-0', 'spm-at-1', 'spm-at-2']);
+			expect(boxes(out)).toEqual(['0 0 8 4', '0 0 16 8', '0 0 32 16']);
+			expect(out.match(/class="spm-legend[^"]*spm-at-\d/g)).toHaveLength(3);
+			expect(out.match(/data-code="AA"/g)).toHaveLength(3);
+		});
+
+		test('starts at the level `zoom` names', () => {
+			const out = html({ ...zoomed, zoom: 2 });
+			expect(out).toMatch(/class="spm-zi spm-zi-1[^>]*checked/);
+			expect(boxes(out)).toEqual(['0 0 16 8']);
+		});
+
+		test('`staticDetail` changes nothing without finer grids', () => {
+			const out = html({ ...props, zoomable: true, staticDetail: true });
+			expect(maps(out)).toEqual(['spm-at-0 spm-at-1 spm-at-2 spm-at-3']);
+		});
+
+		test('a map that does not zoom has no radios and no level classes', () => {
+			const out = html(props);
+			expect(out).not.toContain('type="radio"');
+			expect(maps(out)).toEqual(['spm-at-0']);
+		});
 	});
 });

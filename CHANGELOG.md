@@ -15,7 +15,10 @@ First release.
 - A hover and focus state for every country, with a tooltip, that works from CSS alone. With JavaScript the tooltip follows the pointer, the arrow keys move between countries, and a country can be picked (`selectable`, `bind:selected`, `onselect`).
 - Scales (`linear`, `sqrt`, `log`, `quantile`, or your own function), `steps`, `floor`, `gap`, square or round cells, and `remap` to draw one territory as part of another.
 - `bounds`, to draw only part of the world: Europe is `[-12, 34, 46, 72]`.
-- Three grids: the world at 2° a cell (the default), and `svelte-pixel-map/grids/world-coarse` (3°) and `svelte-pixel-map/grids/world-fine` (1°).
+- `points`, values at places: each point lights up only the cell it falls in, with a tooltip of its own. `precision="country"` draws the same points as whole countries.
+- `borders`, a line wherever two countries meet.
+- `zoomable`, a zoom control. With `detail`, each level draws a finer grid, so zooming in gives more cells and places points more exactly; without, the same cells are drawn larger. It works without JavaScript, and `staticDetail` writes every level's grid into the HTML for a page that never runs any. With JavaScript the map can be dragged and Ctrl or ⌘ with the wheel zooms at the pointer. `bind:zoom` reads or sets the level.
+- Five grids: the world at 2° a cell (the default), and `svelte-pixel-map/grids/world-coarse` (3°), `world-fine` (1°), `world-finer` (0.5°) and `world-finest` (0.25°).
 - `PixelMapLegend`, `createMapModel`, `renderSvg` (the map as a self-contained SVG string), `countryAt` and `PALETTE`.
 - `svelte-pixel-map/core`: everything but the two components, as plain JavaScript, for a Node script or a server that isn't Svelte.
 - Colours and the tooltip's look through CSS custom properties, with light and dark defaults.
