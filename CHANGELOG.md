@@ -17,6 +17,7 @@ First release.
 - `bounds`, to draw only part of the world: Europe is `[-12, 34, 46, 72]`.
 - Three grids: the world at 2° a cell (the default), and `svelte-pixel-map/grids/world-coarse` (3°) and `svelte-pixel-map/grids/world-fine` (1°).
 - `PixelMapLegend`, `createMapModel`, `renderSvg` (the map as a self-contained SVG string), `countryAt` and `PALETTE`.
+- `svelte-pixel-map/core`: everything but the two components, as plain JavaScript, for a Node script or a server that isn't Svelte.
 - Colours and the tooltip's look through CSS custom properties, with light and dark defaults.
 
 [Unreleased]: https://github.com/serferdinand2/svelte-pixel-map/compare/v0.1.0...HEAD
