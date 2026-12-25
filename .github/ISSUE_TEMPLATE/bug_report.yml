@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: svelte-pixel-map version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: svelte
+    attributes:
+      label: Svelte version
+      placeholder: 5.0.0
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      placeholder: Firefox 130 on macOS
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Say what you expected and what you saw instead. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Link to a Svelte playground or a repository, or paste the smallest component that shows the problem.
+    validations:
+      required: true

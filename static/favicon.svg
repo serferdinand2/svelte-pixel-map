@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+	<style>
+		rect { fill: #c9ced6; }
+		.a { fill: #257de0; }
+		.b { fill: #8ab8ee; }
+		@media (prefers-color-scheme: dark) {
+			rect { fill: #4a505b; }
+			.a { fill: #338ced; }
+			.b { fill: #2a5d97; }
+		}
+	</style>
+	<rect x="1" y="1" width="4" height="4" class="b" />
+	<rect x="6" y="1" width="4" height="4" class="a" />
+	<rect x="11" y="1" width="4" height="4" />
+	<rect x="1" y="6" width="4" height="4" class="a" />
+	<rect x="6" y="6" width="4" height="4" class="a" />
+	<rect x="11" y="6" width="4" height="4" class="b" />
+	<rect x="1" y="11" width="4" height="4" />
+	<rect x="6" y="11" width="4" height="4" class="b" />
+	<rect x="11" y="11" width="4" height="4" />
+</svg>

@@ -60,7 +60,7 @@ export interface Series {
 	color?: string;
 	/** The value drawn as nothing. Defaults to 0. */
 	min?: number;
-	/** The value drawn at full strength. Defaults to the largest value in `data`. */
+	/** The value drawn at full strength. Defaults to the largest value on the map. */
 	max?: number;
 	/** How a value reads in the tooltip and the legend. Defaults to `toLocaleString('en')`. */
 	format?: (value: number) => string;
@@ -98,6 +98,13 @@ export interface MapOptions {
 	 * Values given for the left-hand code are added to the right-hand one's.
 	 */
 	remap?: Record<string, string>;
+	/**
+	 * Draws only part of the map: `[west, south, east, north]` in degrees, the order of a
+	 * GeoJSON bounding box. Cells outside are left out, and so is every country with no cell
+	 * inside, its values included. The window snaps outward to whole cells and can't cross the
+	 * grid's own left edge.
+	 */
+	bounds?: readonly [number, number, number, number];
 	/** The space between two cells, as a share of a cell: 0 to 0.9. Defaults to 0.14. */
 	gap?: number;
 	/** Defaults to `square`. */
@@ -108,12 +115,13 @@ export interface MapOptions {
 
 /** Everything a renderer needs, worked out once from the options. */
 export interface MapModel {
+	/** How many cells across and down are drawn: the grid's, or the window's with `bounds`. */
 	cols: number;
 	rows: number;
 	gap: number;
 	shape: CellShape;
 	series: SeriesModel[];
-	/** Every country of the grid (after `remap`), in the grid's own order of codes. */
+	/** Every country drawn (after `remap` and `bounds`), in the grid's own order of codes. */
 	countries: CountryModel[];
 }
 

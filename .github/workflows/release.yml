@@ -1,0 +1,81 @@
+# One-time setup on npmjs.com, before the first tag is pushed:
+#
+# 1. Publish the very first version by hand (npm login, then npm publish).
+#    The npm docs do not say whether a trusted publisher can be added to a
+#    package that does not exist yet, so assume it cannot. Then push its tag:
+#    this workflow sees the version on npm, skips the publish and only creates
+#    the GitHub release.
+# 2. Open the package on npmjs.com, then Settings, then Trusted Publisher, and
+#    choose GitHub Actions. Enter these values (all are case-sensitive):
+#      Organization or user: serferdinand2
+#      Repository:           svelte-pixel-map
+#      Workflow filename:    release.yml
+#      Environment name:     leave empty
+# 3. Complete a publish from this workflow within 2 days of saving the
+#    configuration, or the configuration expires.
+# 4. package.json needs a repository.url that matches the GitHub repository
+#    exactly: git+https://github.com/serferdinand2/svelte-pixel-map.git
+#
+# Trusted publishing needs npm 11.5.1 or later and Node 22.14.0 or later. Node 24
+# ships a new enough npm. Provenance is generated automatically for a public
+# package published from a public repository, so there is no --provenance flag
+# and no token secret. npm does not check the configuration when you save it, so
+# a mistake shows up only as a failed publish.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - name: Check the tag matches package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version}. Delete the tag, run npm version, and push again."
+            exit 1
+          fi
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run lint
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - name: See whether this version is on npm already
+        id: npm
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if npm view "svelte-pixel-map@${version}" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::svelte-pixel-map@${version} is on npm already, so the publish is skipped."
+          fi
+      - run: npm publish
+        if: steps.npm.outputs.published != 'true'
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" --generate-notes --verify-tag --title "${GITHUB_REF_NAME}"

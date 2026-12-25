@@ -17,7 +17,8 @@ export default defineConfig(
 	svelte.configs.prettier,
 	{
 		languageOptions: {
-			parserOptions: { projectService: true },
+			// The config files at the root are outside tsconfig.json's `include`.
+			parserOptions: { projectService: { allowDefaultProject: ['*.js'] } },
 			globals: { ...globals.browser, ...globals.node }
 		},
 		rules: {
