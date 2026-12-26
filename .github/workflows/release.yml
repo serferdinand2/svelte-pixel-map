@@ -1,81 +1,136 @@
-# One-time setup on npmjs.com, before the first tag is pushed:
+# Every push to main is checked, and a version that is not on npm yet is published:
+# to release, change "version" in package.json and push. A push that leaves the
+# version alone publishes nothing.
 #
-# 1. Publish the very first version by hand (npm login, then npm publish).
-#    The npm docs do not say whether a trusted publisher can be added to a
-#    package that does not exist yet, so assume it cannot. Then push its tag:
-#    this workflow sees the version on npm, skips the publish and only creates
-#    the GitHub release.
-# 2. Open the package on npmjs.com, then Settings, then Trusted Publisher, and
-#    choose GitHub Actions. Enter these values (all are case-sensitive):
+# The publish uses npm's trusted publishing: no token and no secret. One-time setup
+# on npmjs.com:
+#
+# 1. Publish the very first version by hand (npm login, then npm publish). A trusted
+#    publisher is added in a package's own settings, and the npm docs do not say it
+#    can be done for a package that does not exist yet, so assume it cannot. Until
+#    the package exists this workflow only runs the checks and says so.
+# 2. Open the package on npmjs.com, then Settings, then Trusted Publisher, and choose
+#    GitHub Actions. Enter these values (all are case-sensitive):
 #      Organization or user: serferdinand2
 #      Repository:           svelte-pixel-map
 #      Workflow filename:    release.yml
 #      Environment name:     leave empty
-# 3. Complete a publish from this workflow within 2 days of saving the
-#    configuration, or the configuration expires.
-# 4. package.json needs a repository.url that matches the GitHub repository
-#    exactly: git+https://github.com/serferdinand2/svelte-pixel-map.git
+#    Allow `npm publish` for it: a staged publish is always allowed, a direct one is
+#    a choice of its own.
+# 3. Save it only when a new version is about to be pushed: the configuration
+#    expires unless this workflow publishes with it within 2 days, and npm does not
+#    check it when you save it, so a mistake shows up only as a failed publish.
+# 4. package.json needs a repository.url that matches the GitHub repository exactly:
+#    git+https://github.com/serferdinand2/svelte-pixel-map.git
 #
-# Trusted publishing needs npm 11.5.1 or later and Node 22.14.0 or later. Node 24
-# ships a new enough npm. Provenance is generated automatically for a public
-# package published from a public repository, so there is no --provenance flag
-# and no token secret. npm does not check the configuration when you save it, so
-# a mistake shows up only as a failed publish.
+# Trusted publishing needs npm 11.5.1 or later and Node 22.14.0 or later; Node 24
+# ships a new enough npm. npm checks the name of the workflow that was started, so
+# the publish stays in this file and is never moved into a workflow this one calls.
+# Provenance is generated automatically for a public package published from a public
+# repository.
+#
+# The tarball is packed once, by the job that ran the checks, and the job that may
+# publish only downloads and sends it: it installs nothing and runs none of the
+# project's code.
 
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
   contents: read
 
+# One at a time, in order: two pushes must not race to publish the same version.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  publish:
+  check:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
+    outputs:
+      version: ${{ steps.npm.outputs.version }}
+      state: ${{ steps.npm.outputs.state }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-          registry-url: https://registry.npmjs.org
-      - name: Check the tag matches package.json
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version}. Delete the tag, run npm version, and push again."
-            exit 1
-          fi
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run lint
       - run: npm run check
       - run: npm test
       - run: npm run build
-      - name: See whether this version is on npm already
+      - name: See whether this version is on npm
         id: npm
         run: |
+          name="$(node -p "require('./package.json').name")"
           version="$(node -p "require('./package.json').version")"
-          if npm view "svelte-pixel-map@${version}" version >/dev/null 2>&1; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::svelte-pixel-map@${version} is on npm already, so the publish is skipped."
-          fi
-      - run: npm publish
-        if: steps.npm.outputs.published != 'true'
+          # The registry answers 200 for what it has and 404 for what it does not.
+          answer() {
+            curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' "https://registry.npmjs.org/$1" || true
+          }
+          case "$(answer "${name}")/$(answer "${name}/${version}")" in
+            404/*) state=first ;;
+            200/200) state=published ;;
+            200/404) state=new ;;
+            *)
+              echo "::error::The npm registry gave no clear answer about ${name}@${version}. Run the workflow again."
+              exit 1
+              ;;
+          esac
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "state=${state}" >> "$GITHUB_OUTPUT"
+          case "${state}" in
+            first) echo "::notice::${name} is not on npm yet, so nothing is published. Publish the first version by hand, then add this workflow as its trusted publisher (the steps are at the top of release.yml)." ;;
+            published) echo "::notice::${name}@${version} is on npm already, so nothing is published. To release, change the version in package.json." ;;
+            new) echo "::notice::${name}@${version} is not on npm yet: publishing it." ;;
+          esac
+      - name: Pack what was checked
+        if: steps.npm.outputs.state == 'new'
+        run: npm pack --ignore-scripts --pack-destination "${RUNNER_TEMP}"
+      - uses: actions/upload-artifact@v7
+        if: steps.npm.outputs.state == 'new'
+        with:
+          name: package
+          path: ${{ runner.temp }}/svelte-pixel-map-${{ steps.npm.outputs.version }}.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: check
+    if: needs.check.outputs.state == 'new'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - run: npm publish "svelte-pixel-map-${VERSION}.tgz"
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+      - name: Say what a refused publish usually means
+        if: failure()
+        run: echo "::error::If npm refused the publish, this workflow is not the package's trusted publisher, or was added more than 2 days before its first publish. The steps are at the top of release.yml."
 
   github-release:
-    needs: publish
+    needs: [check, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - name: Create the GitHub release
+      - name: Tag the commit and create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" --generate-notes --verify-tag --title "${GITHUB_REF_NAME}"
+          VERSION: ${{ needs.check.outputs.version }}
+        run: gh release create "v${VERSION}" --repo "${GITHUB_REPOSITORY}" --target "${GITHUB_SHA}" --generate-notes --title "v${VERSION}"

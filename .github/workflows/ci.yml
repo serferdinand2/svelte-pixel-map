@@ -1,8 +1,7 @@
 name: CI
 
+# Pull requests only: a push to main is checked by release.yml, before it may publish.
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:

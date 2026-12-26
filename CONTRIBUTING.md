@@ -52,11 +52,11 @@ The files in `src/lib/grids/` are generated from Natural Earth data by `npm run 
 
 ## Releases
 
-A maintainer cuts a release:
+A release is a push to `main` that changes the version. A maintainer cuts one:
 
 ```sh
 npm version <patch|minor>
-git push --follow-tags
+git push
 ```
 
-The new tag triggers the release workflow. It runs the checks, publishes to npm and creates a GitHub release.
+Every push to `main` runs the release workflow. It runs the checks, and when the version in `package.json` is not on npm yet, it publishes that version, tags the commit and creates a GitHub release. A push that leaves the version alone publishes nothing.

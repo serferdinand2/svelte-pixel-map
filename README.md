@@ -1,7 +1,7 @@
 # svelte-pixel-map
 
 [![npm](https://img.shields.io/npm/v/svelte-pixel-map)](https://www.npmjs.com/package/svelte-pixel-map)
-[![CI](https://img.shields.io/github/actions/workflow/status/serferdinand2/svelte-pixel-map/ci.yml?branch=main&label=CI)](https://github.com/serferdinand2/svelte-pixel-map/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/serferdinand2/svelte-pixel-map/release.yml?branch=main&label=CI)](https://github.com/serferdinand2/svelte-pixel-map/actions/workflows/release.yml)
 [![licence](https://img.shields.io/npm/l/svelte-pixel-map)](LICENSE)
 
 A world map for Svelte 5, drawn as a grid of square pixels: countries tinted by your data, several series at once with hatching, and a hover state that works without JavaScript.
