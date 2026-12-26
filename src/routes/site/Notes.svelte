@@ -91,7 +91,9 @@
 			A cell goes to the country that covers most of it. A country too small to win a cell is given
 			one, so every independent country can be seen and hovered, and so can Kosovo, Taiwan,
 			Palestine, Hong Kong, Macao, Puerto Rico and Greenland. On the default grid such a cell is
-			within a cell and a half of where the country is.
+			within a cell and a half of where the country is. Palestine (<code>PS</code>) is the West
+			Bank, with East Jerusalem, and the Gaza Strip, and from the default grid down to the finest
+			its cells are where it is.
 		</p>
 		<p>Some places have no ISO 3166-1 code that a dataset could name:</p>
 		<table>
@@ -113,6 +115,13 @@
 					<td>drawn as part of <code>IN</code>, which administers it</td>
 				</tr>
 				<tr>
+					<th scope="row">Golan Heights</th>
+					<td>
+						drawn as part of <code>SY</code>, though the source draws them inside Israel, which
+						holds them
+					</td>
+				</tr>
+				<tr>
 					<th scope="row">Ashmore and Cartier Islands</th>
 					<td>drawn as part of <code>AU</code>, as ISO 3166 counts them</td>
 				</tr>
@@ -123,8 +132,9 @@
 			</tbody>
 		</table>
 		<p>
-			The library takes no position on borders. It draws what its source draws, and
-			<code>remap</code> draws any territory as part of another, the way your data counts it.
+			The grids draw what their source draws, with one exception: the Golan Heights are Syria's, as
+			the United Nations counts them. <code>remap</code> draws any territory as part of another, the way
+			your data counts it.
 		</p>
 	</section>
 </div>

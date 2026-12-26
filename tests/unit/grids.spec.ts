@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import countries from 'world-countries';
 import { describe, expect, it } from 'vitest';
-import { buildGrid, gridModule, loadSources, SPECS } from '../../scripts/build-grid.js';
+import {
+	buildGrid,
+	gridModule,
+	loadSources,
+	SPECS,
+	type Polygon
+} from '../../scripts/build-grid.js';
 import { cellCount, countryAt } from '../../src/lib/core/grid.js';
 import coarse from '../../src/lib/grids/world-coarse.js';
 import fine from '../../src/lib/grids/world-fine.js';
@@ -374,6 +380,71 @@ describe('the smallest countries', () => {
 		expect(countryAt(world, 18.4, 43.0)).toBe('ME');
 		expect(countryAt(world, 21.43, 41.0)).toBe('MK');
 		expect(countryAt(world, 19.82, 41.33)).toBe('AL');
+	});
+});
+
+describe('Israel, Palestine and the Golan Heights', () => {
+	/** The codes of the source shapes holding a point, a shape's holes left out. */
+	function holders(polygons: Polygon[], lon: number, lat: number): string[] {
+		const inside = (ring: Float64Array) => {
+			let odd = false;
+			for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+				const [xi, yi, xj, yj] = [ring[i], ring[i + 1], ring[j], ring[j + 1]];
+				if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) odd = !odd;
+			}
+			return odd;
+		};
+		return polygons
+			.filter((p) => inside(p.rings[0]) && !p.rings.slice(1).some(inside))
+			.map((p) => p.code);
+	}
+
+	it('draws the Golan Heights as Syria in the shapes the grids are built from', () => {
+		const polygons = loadSources();
+		// Katzrin, Majdal Shams, Merom Golan, Ramot: the source file has them in Israel's shape.
+		for (const [lon, lat] of [
+			[35.69, 32.99],
+			[35.77, 33.27],
+			[35.78, 33.13],
+			[35.67, 32.85]
+		]) {
+			expect(holders(polygons, lon, lat), `${lon}, ${lat}`).toEqual(['SY']);
+		}
+		// Tiberias, Kiryat Shmona, Safed: west of the 1949 line, Israel as before.
+		for (const [lon, lat] of [
+			[35.53, 32.79],
+			[35.57, 33.21],
+			[35.5, 32.96]
+		]) {
+			expect(holders(polygons, lon, lat), `${lon}, ${lat}`).toEqual(['IL']);
+		}
+		// Ramallah, East Jerusalem, Gaza City: Palestine, as the source file has them.
+		for (const [lon, lat] of [
+			[35.2, 31.9],
+			[35.24, 31.78],
+			[34.45, 31.5]
+		]) {
+			expect(holders(polygons, lon, lat), `${lon}, ${lat}`).toEqual(['PS']);
+		}
+	});
+
+	it('gives the Golan to Syria on the finest grid, and leaves Galilee with Israel', () => {
+		// Merom Golan, then Tiberias.
+		expect(countryAt(finest, 35.78, 33.13)).toBe('SY');
+		expect(countryAt(finest, 35.53, 32.79)).toBe('IL');
+	});
+
+	it('draws Palestine on its own ground on every grid of 2° or finer', () => {
+		for (const grid of [world, fine, finer, finest]) {
+			// Ramallah.
+			expect(countryAt(grid, 35.2, 31.9), `${grid.step}°`).toBe('PS');
+			expect(grid.countries.PS.forced, `${grid.step}°`).toBeUndefined();
+		}
+		// On the default grid both cells Palestine lies in went to Israel, for land worth half a
+		// cell, and Palestine was put on one of Egypt's. Israel keeps the northern one (Haifa).
+		expect(countryAt(world, 34.99, 32.79)).toBe('IL');
+		expect(cellCount(world.countries.IL)).toBe(1);
+		expect(cellCount(world.countries.PS)).toBe(1);
 	});
 });
 

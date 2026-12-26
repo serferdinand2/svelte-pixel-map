@@ -522,18 +522,19 @@ countryAt(world, -30, 40); // null, the Atlantic
 
 The grids name countries by ISO 3166-1 alpha-2 code. Some places have no code a dataset could name, so they are drawn this way:
 
-| Place                           | On the map                                  |
-| ------------------------------- | ------------------------------------------- |
-| Kosovo                          | `XK`, the code in general use; ISO has none |
-| Northern Cyprus                 | part of `CY`                                |
-| Somaliland                      | part of `SO`                                |
-| Siachen Glacier                 | part of `IN`, which administers it          |
-| Ashmore and Cartier Islands     | part of `AU`, as ISO 3166 counts them       |
-| Christmas Island, Cocos Islands | not drawn: far too small for a cell         |
+| Place                           | On the map                                                                 |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| Kosovo                          | `XK`, the code in general use; ISO has none                                |
+| Northern Cyprus                 | part of `CY`                                                               |
+| Somaliland                      | part of `SO`                                                               |
+| Siachen Glacier                 | part of `IN`, which administers it                                         |
+| Golan Heights                   | part of `SY`, though the source draws them inside Israel, which holds them |
+| Ashmore and Cartier Islands     | part of `AU`, as ISO 3166 counts them                                      |
+| Christmas Island, Cocos Islands | not drawn: far too small for a cell                                        |
 
-Every independent country has at least one cell, and so do Kosovo, Taiwan, Palestine, Hong Kong, Macao, Puerto Rico and Greenland.
+Every independent country has at least one cell, and so do Kosovo, Taiwan, Palestine, Hong Kong, Macao, Puerto Rico and Greenland. Palestine (`PS`) is the West Bank, with East Jerusalem, and the Gaza Strip, and from the default grid down to the finest its cells are where it is.
 
-The library takes no position on borders. It draws what its source draws, and `remap` draws any territory as part of another, the way your data counts it: `remap={{ GL: 'DK' }}` draws Greenland as part of Denmark, and `remap={{ XK: 'RS' }}` draws Kosovo as part of Serbia. Values given for the left-hand code are added to the right-hand one's. A code remapped to one that isn't on the grid renames the territory instead.
+The grids draw what their source draws, with one exception: the Golan Heights are Syria's, as the United Nations counts them. `remap` draws any territory as part of another, the way your data counts it: `remap={{ GL: 'DK' }}` draws Greenland as part of Denmark, and `remap={{ XK: 'RS' }}` draws Kosovo as part of Serbia. Values given for the left-hand code are added to the right-hand one's. A code remapped to one that isn't on the grid renames the territory instead.
 
 ## Browser support and Svelte version
 

@@ -19,7 +19,9 @@
  *    open.
  * 3. Rescue. A country with fewer cells than its land adds up to (rounded), or with none, takes
  *    the cells it covers most, while it covers at least RESCUE_SHARE of them, from the sea or
- *    from a neighbour that can spare them. Smallest countries first.
+ *    from a neighbour that can spare them. Smallest countries first. Then a country still with
+ *    none takes the one cell it covers most, when it has a foothold there (FOOTHOLD_SHARE) and
+ *    the cell's country is a small one holding more cells than its land is worth.
  * 4. Bridges. Sea that land really runs through, joining two pieces of the map that are
  *    otherwise apart (Panama to Colombia), becomes land. Then a country cut in two where its
  *    own land is unbroken (Vietnam's waist) takes the cells that rejoin it, if they can be
@@ -35,7 +37,15 @@
  * with no cell at all may also take one from a smaller neighbour that would still have as many
  * cells as its land adds up to (rounded, and never none): Serbia, which the majority gives
  * three cells for land worth two, gives Kosovo the cell Kosovo is in. A speck that covers no
- * real share of any cell (step 5) never takes a small neighbour's.
+ * real share of any cell (step 5) never takes a small neighbour's. A foothold is between the
+ * two: on the default grid the majority gives Israel both cells Palestine lies in, for land
+ * worth half a cell, and step 5 could only put Palestine on one of Egypt's. So Palestine takes
+ * the one it covers most and Israel keeps the other. For a foothold the neighbour must still
+ * hold its land's worth of cells with nothing rounded in its favour: Honduras, with two cells
+ * on the coarse grid for land worth barely more than one, keeps the one El Salvador is in.
+ *
+ * Before any of that, REDRAWN moves land the source file draws as part of the country holding
+ * it to the country it belongs to: the Golan Heights, from Israel's shape to Syria's.
  *
  * Names are Natural Earth's own (public domain), spelled out where it abbreviates (NAMES).
  * `world-countries` only helps decide: which alpha-2 code an alpha-3 code is, which countries
@@ -78,6 +88,34 @@ const FEATURE_CODES: Record<string, string | null> = {
 	// Antarctica: south of every grid's southern edge.
 	ATA: null
 };
+
+/**
+ * Land the 50m file draws as part of the country that holds it, drawn here as the country it
+ * belongs to. `within` is a convex outline, longitude then latitude, anticlockwise: whatever of
+ * `from`'s shapes lies inside it is cut out of them and becomes a shape of `to`'s.
+ */
+const REDRAWN: { from: string; to: string; within: [number, number][] }[] = [
+	{
+		// The Golan Heights: Syrian territory, held by Israel since 1967 and annexed in 1981,
+		// which the UN Security Council declared void (resolution 497). Natural Earth draws who
+		// holds a place, so the file has them inside Israel. The first six points follow the 1949
+		// armistice line to about a kilometre: east of Dan and of the Hula valley, down the
+		// Jordan to the Sea of Galilee, along its eastern shore and on to the Yarmouk. The other
+		// sides lie well clear of Israel's shape.
+		from: 'IL',
+		to: 'SY',
+		within: [
+			[35.7, 33.45],
+			[35.672, 33.3],
+			[35.63, 33.01],
+			[35.63, 32.89],
+			[35.645, 32.7],
+			[35.66, 32.6],
+			[36.2, 32.6],
+			[36.2, 33.45]
+		]
+	}
+];
 
 /** Territories that must have a cell besides every country `world-countries` calls independent. */
 const ALSO_REQUIRED = ['XK', 'TW', 'PS', 'HK', 'MO', 'PR', 'GL'];
@@ -144,6 +182,12 @@ const COAST_SHARE = 0.25;
  * is a speck in that cell rather than a strip of it, and is left to be forced.
  */
 const RESCUE_SHARE = 0.2;
+
+/**
+ * The least share of a cell that is a foothold in it and not a speck: enough for a country with
+ * no cell to take the cell it covers most from a small neighbour holding more than its land.
+ */
+const FOOTHOLD_SHARE = 0.05;
 
 /**
  * The least land a sea cell must have to be part of a bridge. Low, since a bridge is only made
@@ -324,7 +368,44 @@ function areaAndCentroid(ring: Float64Array): { area: number; x: number; y: numb
 	return { area: Math.abs(a / 2), x: cx / (3 * a), y: cy / (3 * a) };
 }
 
-/** The source file's polygons, each with the alpha-2 code it is drawn as, in the file's order. */
+/**
+ * The part of a closed ring inside a convex outline (anticlockwise), as a closed ring, or null
+ * when there is none: Sutherland and Hodgman's clipping, one side of the outline at a time.
+ */
+function clipToConvex(ring: Float64Array, outline: [number, number][]): Float64Array | null {
+	let points: [number, number][] = [];
+	for (let i = 0; i + 3 < ring.length; i += 2) points.push([ring[i], ring[i + 1]]);
+	outline.forEach((a, k) => {
+		const b = outline[(k + 1) % outline.length];
+		/** Positive to the left of the side from `a` to `b`, which is inside. */
+		const side = (p: [number, number]) =>
+			(b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+		const kept: [number, number][] = [];
+		points.forEach((cur, i) => {
+			const prev = points[(i + points.length - 1) % points.length];
+			const sp = side(prev);
+			const sc = side(cur);
+			if (sp >= 0 !== sc >= 0) {
+				const t = sp / (sp - sc);
+				kept.push([prev[0] + t * (cur[0] - prev[0]), prev[1] + t * (cur[1] - prev[1])]);
+			}
+			if (sc >= 0) kept.push(cur);
+		});
+		points = kept;
+	});
+	if (points.length < 3) return null;
+	const out = new Float64Array((points.length + 1) * 2);
+	[...points, points[0]].forEach(([x, y], i) => {
+		out[i * 2] = x;
+		out[i * 2 + 1] = y;
+	});
+	return areaAndCentroid(out).area > 0 ? out : null;
+}
+
+/**
+ * The source file's polygons, each with the alpha-2 code it is drawn as, in the file's order,
+ * then the pieces REDRAWN cuts out of them.
+ */
 export function loadSources(): Polygon[] {
 	const topology = readJson('visionscarto-world-atlas/world/50m.json') as Topology<{
 		countries: GeometryCollection<FeatureProps>;
@@ -352,6 +433,22 @@ export function loadSources(): Polygon[] {
 			arcsOf.push(arcs[p].flat().map((a) => (a < 0 ? ~a : a)));
 		});
 	});
+
+	// Redrawn land leaves the shape that has it, as a hole, and becomes a shape of its own, on
+	// the same landmass.
+	for (const { from, to, within } of REDRAWN) {
+		const sources = polygons.length;
+		for (let p = 0; p < sources; p++) {
+			const polygon = polygons[p];
+			if (polygon.code !== from) continue;
+			const piece = clipToConvex(polygon.rings[0], within);
+			if (!piece) continue;
+			if (polygon.rings.length > 1) throw new Error(`${from} has holes: cut them out of ${to} too`);
+			polygon.rings.push(piece);
+			polygons.push({ code: to, rings: [piece], ...areaAndCentroid(piece), landmass: -1 });
+			arcsOf.push(arcsOf[p]);
+		}
+	}
 
 	// Polygons that share an arc share a border, so they are one landmass.
 	const parent = polygons.map((_, i) => i);
@@ -640,8 +737,15 @@ function waterCrosses(b: Board, cell: number, a: Side, z: Side): boolean {
 function rescue(b: Board) {
 	const { cells } = b.cover;
 	const best: [number, number][][] = b.cover.codes.map(() => []);
+	/** Per code: the cell it covers most, and that share. */
+	const home: ([number, number] | null)[] = b.cover.codes.map(() => null);
 	cells.forEach((cell, i) => {
-		if (cell) for (const [ci, v] of cell) if (v >= RESCUE_SHARE) best[ci].push([i, v]);
+		if (!cell) return;
+		for (const [ci, v] of cell) {
+			if (v >= RESCUE_SHARE) best[ci].push([i, v]);
+			const most = home[ci];
+			if (!most || v > most[1]) home[ci] = [i, v];
+		}
 	});
 	const order = b.cover.codes.map((_, ci) => ci).sort((x, y) => b.area[x] - b.area[y] || x - y);
 	for (const ci of order) {
@@ -654,6 +758,24 @@ function rescue(b: Board) {
 			setOwner(b, cell, ci);
 		}
 	}
+	// Footholds come after every strip has been settled, so none goes before a stronger claim.
+	for (const ci of order) {
+		const most = home[ci];
+		if (b.count[ci] > 0 || !most || most[1] < FOOTHOLD_SHARE) continue;
+		if (holdsBeyondItsLand(b, most[0])) setOwner(b, most[0], ci);
+	}
+}
+
+/**
+ * True when the cell belongs to a country too small for step 5 to ask (it keeps no more than
+ * SPARE_ABOVE others) that would still hold its land's worth of cells without this one, not
+ * rounded in its favour, and wouldn't be split.
+ */
+function holdsBeyondItsLand(b: Board, cell: number): boolean {
+	const d = b.owner[cell];
+	if (d < 0 || b.locked[cell]) return false;
+	const keeps = b.count[d] - 1;
+	return keeps >= 1 && keeps < SPARE_ABOVE && keeps >= b.area[d] && !wouldCut(b, cell);
 }
 
 /**
